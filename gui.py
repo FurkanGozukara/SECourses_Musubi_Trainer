@@ -8,6 +8,8 @@ import contextlib
 import musubi_tuner_gui.torch_compat  # noqa: F401
 import gradio as gr
 
+from musubi_tuner_gui.page_compression import app_kwargs as page_compression_kwargs
+
 from musubi_tuner_gui.qwen_image_lora_gui import qwen_image_lora_tab
 from musubi_tuner_gui.wan_lora_gui import wan_lora_tab
 from musubi_tuner_gui.flux_lora_gui import flux_lora_tab
@@ -31,7 +33,7 @@ from musubi_tuner_gui.model_quantizer_gui import model_quantizer_tab
 from musubi_tuner_gui.image_preprocessing_gui import image_preprocessing_tab
 from musubi_tuner_gui.changelog_gui import version_history_tab
 from musubi_tuner_gui.lora_extractor_gui import lora_extractor_tab
-from musubi_tuner_gui.lora_merge_gui import lora_merge_tab
+from musubi_tuner_gui.model_merge.ui import model_merge_tab
 from musubi_tuner_gui.lora_convert_gui import lora_convert_tab
 from musubi_tuner_gui.custom_logging import setup_logging
 from musubi_tuner_gui.class_gui_config import GUIConfig
@@ -155,8 +157,8 @@ def initialize_ui_interface(config_manager, headless, release_info, readme_conte
                     model_quantizer_tab_item.select(lambda: gr.Timer(active=True), outputs=[quantizer_queue_timer], queue=False, show_progress="hidden")
                     with gr.Tab("LoRA Extractor"):
                         lora_extractor_tab(headless=headless, config=None)
-                    with gr.Tab("LoRA Merger"):
-                        lora_merge_tab(headless=headless, config=None)
+                    with gr.Tab("Model Merger"):
+                        model_merge_tab(headless=headless)
                     with gr.Tab("LoRA Converter"):
                         lora_convert_tab(headless=headless, config=None)
 
@@ -210,6 +212,8 @@ def UI(**kwargs):
         # Gradio's run history serializes every event's inputs/outputs (200+ settings per trainer tab) into
         # localStorage on each click; it filled the 5 MB quota and slowed the whole UI. False also clears it.
         "run_history": False,
+        # the page (8.7 MB, the UI config inlined) and /config (2.6 MB) are not compressed by Gradio itself
+        "app_kwargs": page_compression_kwargs(),
         # run_history=False only clears the current app id's key; drop the ones older launches left behind.
         "head": (
             "<script>try{Object.keys(localStorage).filter(function(k){return k.indexOf('gradio:run-history:')===0;})"

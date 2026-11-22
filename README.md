@@ -1,4 +1,4 @@
-# SECourses Musubi Trainer V39.2 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
+# SECourses Musubi Trainer V39.3 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
 
 **One app. Fifteen tabs. State-of-the-art open image and video training, including joint audio — Full Fine-Tuning / DreamBooth for supported image families and LoRA across image and video families — with 1-click installers, researched ready-to-use presets, and speed the stock trainer simply cannot reach.**
 
@@ -468,11 +468,15 @@ Extract a small, distributable LoRA out of any full fine-tuned / DreamBooth chec
 
 ![LoRA Extractor tab](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/ZGxWs5r8jp7GePJ8IhvTW.png)
 
-### 12 — LoRA Merger
+### 12 — Model Merger
 
-Merge up to **three LoRAs simultaneously**, each with its own independent multiplier — LoRA into LoRA, or bake LoRAs directly into a DiT base checkpoint. Single and recursive batch modes, model-specific profiles for Qwen, Wan, SkyReels and custom architectures, plus device and output-dtype controls:
+Merge **any number of base models and LoRAs**, each with its own percentage, for **every model the trainer supports** (same architecture only):
 
-![LoRA Merger tab](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/GXS5xNRKYsH104YW5yfzq.png)
+- **Base + LoRA → model** — bake one or more LoRA / DoRA / LoHa / LoKr files into a base model at any strength (100 % = as trained, negative removes). DoRA strengths behave as in ComfyUI and SwarmUI, so the merged model matches the LoRA used there at that strength.
+- **Base + base → model** — mix several checkpoints by percentage (normalized to 100 %), or with raw weights for add-difference recipes (A 100 % + B 100 % + C −100 %); LoRAs in the same list are applied on top of the mix, top to bottom.
+- **LoRA + LoRA → LoRA** — *Exact* stacks the ranks, so the merged LoRA equals the LoRAs applied one after another (DoRA files included: list the base model they were trained on, it is only the reference); *SVD* re-decomposes every layer to a rank you choose.
+- Streams one tensor at a time from memory-mapped files on the GPU (or CPU): merging a DoRA into the 26 GB Krea 2 model peaked at 2.5 GB of RAM (PyTorch included) and 4.5 GB of VRAM; untouched tensors are copied byte for byte, metadata is kept, and an interrupted merge never leaves a half-written file.
+- Reads BF16 / FP16 / FP32 models, scaled FP8 and INT8 ConvRot files (written back in their own format, or in BF16 / FP16 / FP32 / FP8), sharded models, bundles such as LTX's single file, the trainer's own LoRA files and the ComfyUI / PEFT / Diffusers layouts; every LoRA layer is matched to its tensor (fused q / k / v and MLP layers included) and anything that does not fit is refused with the reason.
 
 ### 13 — LoRA Converter
 

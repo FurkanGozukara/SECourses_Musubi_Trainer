@@ -425,3 +425,18 @@ The per-architecture control count refused every MOSS-Image edit dataset ("Not e
 ### Regression check
 
 `musubi-tuner/tests/test_moss_image_edit.py::test_an_edit_dataset_takes_any_number_of_references`.
+
+## Guardrail 27: A model whose loader renames layers needs a merge rule
+
+### Rule
+
+- The 🧬 Model Merger maps a LoRA layer `lora_unet_<module path>` to the checkpoint tensor `<prefix><module path>.weight`. When a new model's loader renames, splits or fuses checkpoint tensors before `load_state_dict` (a `WeightTransformHooks` split hook, a `split_fused_qkv`, a prefix strip it does not share with the others, a wrapper module such as LTX's `LTX2Wrapper.model`), add the inverse as a rule in `musubi_tuner_gui/model_merge/arch.py` (`fused_rows_rule`, `alias_rule` or a function like `ltx_rule`).
+- Group LoRA-output layers by their whole target (tensors and rows), never by tensor name: q / k / v on one fused tensor are three layers.
+
+### Why this exists
+
+The first real-file check refused every Z-Image LoRA (its 30 `attention.to_out.0` layers had no tensor: the loader renames `attention.out`), and merging two Qwen-Image 2.1 LoRAs into one dropped every `img_mlp.proj` layer because it shares the fused `img_mlp.gate_up` tensor with `img_mlp.gate_layer`. Without a rule the merger refuses the LoRA (unmatched layers) rather than merging wrongly, but users cannot merge that model at all.
+
+### Regression check
+
+`dont_upload/merge_system/verify_arch.py --script <x>_train_network --network-module <networks.lora_x> --dit <real checkpoint>` on the new model (the trainer's own loader and LoRA network are the reference); `tests/test_model_merge.py::test_lora_output_keeps_every_slice_of_a_fused_tensor`, `::test_z_image_renamed_layers_map_to_the_comfy_file`.

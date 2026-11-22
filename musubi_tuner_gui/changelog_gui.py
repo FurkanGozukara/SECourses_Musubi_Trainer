@@ -4,6 +4,25 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V39.3 — 23 November 2026 — 🧬 Model Merger for Every Model, Gradio 6.32",
+        """
+**🧬 New Model Merger (Tools tab): any number of base models and LoRAs, each with its own percentage, for every model the trainer supports.**
+
+- **Base + LoRA → model:** bake one or more LoRA / DoRA / LoHa / LoKr files into a base model at any strength (100 % = as trained, negative removes a LoRA). DoRA strengths behave as in ComfyUI and SwarmUI, so the merged model equals the LoRA used there at that strength.
+- **Base + base → model:** mix checkpoints by percentage (normalized to 100 %), or with raw weights for add-difference recipes (A 100 % + B 100 % + C −100 %). LoRAs in the same list are applied on top of the mix, top to bottom.
+- **LoRA + LoRA → LoRA:** *Exact* stacks the ranks, so the merged LoRA equals the LoRAs applied one after another, DoRA files included (add the base model they were trained on: in LoRA mode it is only the reference). *SVD* re-decomposes every layer to a rank you choose.
+- **Light on memory:** tensors stream one at a time with plain file reads (no memory maps), on the GPU or the CPU: merging a DoRA into the 26 GB Krea 2 model peaked at 2.5 GB of RAM (PyTorch included) and 4.5 GB of VRAM; untouched tensors are copied byte for byte, metadata is kept, and an interrupted merge never leaves a half-written file.
+- **Every format the trainer uses:** BF16 / FP16 / FP32, scaled FP8 and INT8 ConvRot models (merged weights written back in the same format with the trainer's own quantizers, or as BF16 / FP16 / FP32 / FP8), sharded models, LTX single-file bundles and SDXL checkpoints with their text encoders; LoRAs from this trainer, kohya, ComfyUI, PEFT and Diffusers. Layers the trainers split or fuse (MOSS-Image and Z-Image q / k / v, Qwen-Image 2.1's MLP halves, SDXL's second text encoder, LTX's wrapper names) map to the right rows of the right tensor.
+- **Checked before it starts:** different architectures or sizes, LoRA layers the base model lacks, control adapters, GGUF files, too little disk space or an output that is one of the inputs are refused with the reason; 🔍 Check shows what will happen without writing anything.
+- Verified on the real model files with each trainer's own model loader and LoRA network as the reference: every merged layer matched the expected weights (within BF16 rounding), every untouched tensor stayed bit-identical.
+- Replaces the old LoRA Merger (three LoRAs, only Qwen-Image / Hunyuan / Wan, LoRA + LoRA by adding factors key by key).
+
+**⚡ Faster page loads over remote links:** Gradio compresses only files with an extension, so the app page (8.7 MB, the whole interface inlined) and its config (2.6 MB) went out uncompressed on every load. They are now sent Brotli-compressed: 0.32 MB and 0.18 MB, about 11 MB less per page load through RunPod / Massed Compute proxies or a share link.
+
+**🛠️ Gradio 6.32.0:** the full GUI test suite and the browser checks pass on it.
+""",
+    ),
+    (
         "V39.2 — 9 November 2026 — Krea 2 LoRA Presets Train at 9e-5",
         """
 **🎯 The Krea 2 LoRA / DoRA presets now use learning rate 9e-5 (was 2e-4).**
