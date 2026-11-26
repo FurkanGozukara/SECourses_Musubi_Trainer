@@ -32,6 +32,7 @@ from datetime import datetime
 import gradio as gr
 import toml
 
+from . import checkpoint_skip
 from .class_accelerate_launch import AccelerateLaunch
 from .class_command_executor import CommandExecutor
 from .class_configuration_file import ConfigurationFile
@@ -163,6 +164,7 @@ LTX2_PARAM_KEYS = [
     "block_swap_ring_size",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "blockwise_checkpointing",
     "blocks_to_checkpoint",
     "ltx2_low_ram_load",
@@ -439,6 +441,7 @@ LTX2_INT_KEYS = {
     "blocks_to_swap",
     "block_swap_ring_size",
     "blocks_to_checkpoint",
+    "gradient_checkpointing_skip_blocks",
     "network_dim",
     "lr_scheduler_num_cycles",
     "gradient_accumulation_steps",
@@ -520,6 +523,7 @@ LTX2_DEFAULTS = {
     "block_swap_ring_size": 2,
     "gradient_checkpointing": True,
     "gradient_checkpointing_cpu_offload": False,
+    "gradient_checkpointing_skip_blocks": 0,
     "blockwise_checkpointing": False,
     "blocks_to_checkpoint": -1,
     "ltx2_low_ram_load": False,
@@ -971,6 +975,8 @@ def _validate_ltx2_parameters(param_dict: dict, *, validate_paths: bool = True) 
         # H2D ring); Sample With Offloading works, since the sampler rebuilds the ring after each of its moves
         if param_dict.get("gradient_checkpointing_cpu_offload"):
             raise ValueError("block_swap_h2d_only cannot be combined with activation CPU offload (gradient_checkpointing_cpu_offload): disable one of them.")
+    if validate_paths:  # a run; a save keeps what was set (the unified Save refuses it first)
+        checkpoint_skip.validate(param_dict, "ltx2")
 
     mode = str(param_dict.get("ltx2_mode") or "video")
     if mode == "audio" and str(param_dict.get("lora_target_preset") or "t2v") == "t2v":
@@ -2086,6 +2092,7 @@ def ltx2_lora_tab(headless=False, config: GUIConfig = {}):
                     info="Offload checkpointed activations to CPU (more RAM, less VRAM).",
                 ),
             )
+            reg(checkpoint_skip.KEY, checkpoint_skip.slider("ltx2", get_value(checkpoint_skip.KEY)))
             blockwise_checkpointing = reg(
                 "blockwise_checkpointing",
                 gr.Checkbox(

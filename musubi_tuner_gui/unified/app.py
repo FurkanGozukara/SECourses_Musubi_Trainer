@@ -16,7 +16,7 @@ from .workspace import Workspace
 
 log = setup_logging()
 
-APP_VERSION = "V39.3 · Model Merger"
+APP_VERSION = "V39.4 · Run Control"
 
 
 def _hero() -> str:
@@ -44,6 +44,7 @@ def _tools_tab(headless: bool, config_manager) -> None:
     from ..image_captioning_gui import image_captioning_tab
     from ..image_preprocessing_gui import image_preprocessing_tab
     from ..lora_convert_gui import lora_convert_tab
+    from ..lora_ema_gui import lora_ema_tab
     from ..lora_extractor_gui import lora_extractor_tab
     from ..model_merge.ui import model_merge_tab
     from ..model_quantizer_gui import model_quantizer_tab
@@ -62,6 +63,8 @@ def _tools_tab(headless: bool, config_manager) -> None:
             lora_extractor_tab(headless=headless, config=None)
         with gr.Tab("🧬 Model Merger"):
             model_merge_tab(headless=headless)
+        with gr.Tab("📈 LoRA Post-Hoc EMA"):
+            lora_ema_tab(headless=headless)
         with gr.Tab("🔁 LoRA Converter"):
             lora_convert_tab(headless=headless, config=None)
 
@@ -164,6 +167,7 @@ WHATS_NEW_HTML = """
 <div class="ud-whatsnew">
   <h3>✨ V39 — FIBO 2.0, Anima, three edit cards, Turbo LoRAs and faster INT8</h3>
   <ul>
+    <li><b>🎛️ V39.4</b> — <b>Run control</b> in the live monitor (Save now, Sample now, Save state, Pause / Resume, Stop after saving), the new <b>Skip Checkpointing on Last N Blocks</b> setting with faster re-tuned presets wherever VRAM was spare, and a <b>LoRA Post-Hoc EMA</b> tool (Tools).</li>
     <li><b>🧬 V39.3</b> — the new <b>Model Merger</b> (Tools): any number of base models and LoRAs with their own percentages, for every model — bake LoRAs into a model, mix models, or combine LoRAs (DoRA included) into one LoRA.</li>
     <li><b>🎯 V39.2</b> — the Krea 2 LoRA presets train at 9e-5 (was 2e-4), picked from a 200-epoch DoRA study of eight learning rates.</li>
     <li><b>🛠️ V39.1</b> — clicking into the Preset or GPU VRAM selector and then elsewhere (the preset name box, to save) no longer reloads the preset and resets your edits.</li>

@@ -1,6 +1,6 @@
-# SECourses Musubi Trainer V39.3 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
+# SECourses Musubi Trainer V39.4 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
 
-**One app. Fifteen tabs. State-of-the-art open image and video training, including joint audio — Full Fine-Tuning / DreamBooth for supported image families and LoRA across image and video families — with 1-click installers, researched ready-to-use presets, and speed the stock trainer simply cannot reach.**
+**One app. Sixteen tabs. State-of-the-art open image and video training, including joint audio — Full Fine-Tuning / DreamBooth for supported image families and LoRA across image and video families — with 1-click installers, researched ready-to-use presets, and speed the stock trainer simply cannot reach.**
 
 - **App Download Link (Patreon) : https://www.patreon.com/posts/secourses-musubi-137551634**
 - **Latest Zip File : [SECourses_Musubi_Trainer_v34.zip](https://www.patreon.com/file?h=137551634&m=717993383)**
@@ -9,6 +9,17 @@
   - Wan 2.2 training tutorial : https://youtu.be/ocEkhAsPOs4
   - SwarmUI (for inference of your trained models) : https://www.patreon.com/posts/114517862
   - ComfyUI : https://www.patreon.com/posts/105023709
+
+---
+
+## 26 November 2026 Version 39.4 Update
+
+- **⚡ Skip Checkpointing on Last N Blocks (new setting, every model)** — with gradient checkpointing every block recomputes its forward pass in the backward pass; the last N blocks can now keep their activations instead: more VRAM, faster steps, exactly the same gradients (⚡ Memory & Speed, LoRA and Fine-Tuning, every musubi model plus FLUX.1 and SDXL; ported from kohya sd-scripts and extended to every model). Each skipped block costs about 0.2-1.6 GB and saves about 0.6-0.9 % of the step time on an RTX A6000; FLUX.2 Klein with Compile trained 3x faster with all 25 blocks skipped.
+- **📊 38 presets re-tuned with it** — every preset that trains without block swap and had VRAM to spare now skips as many blocks as keep it 1.5 GB under its tier, where that made it at least 3 % faster: for example Anima LoRA 24 / 32 GB 2.89 → 1.99 s/step (all 28 blocks, 20.8 GB), LTX 2.5 INT8 32 GB 6.73 → 5.27, LTX 2.3 32 GB 6.44 → 5.51, Z-Image Base 32 GB 2.63 → 2.17, MOSS-Image 32 GB 3.45 → 3.04, Klein 9B 32 GB 2.77 → 2.51, FLUX.3 Klein 24 GB 3.07 → 2.76, plus FIBO 2.0, FIBO 2.0 Edit, FLUX.3 Klein Edit, Klein 4B, Krea 2, MOSS-Image Edit and Mage-Flow tiers (the full list is in the app's Version History). The others stay exactly as they were.
+- **🎛️ Run control in the live monitor** — 💾 Save now, 🖼️ Sample now, 📦 Save state, ⏸️ Pause (frees the GPU memory without ending the training) / ▶️ Resume and ⏹️ Stop after saving, for the musubi trainers and FLUX.1 / SDXL LoRA (kohya sd-scripts 0.13.0's run control, ported; pause also works with H2D-only block swap). After a run the monitor lists the training images with the highest loss.
+- **📈 LoRA Post-Hoc EMA (new tool)** — averages the checkpoints of one training run into one LoRA, often steadier than any single checkpoint; the weights are shown before anything is written; Wan 2.2 high-noise files and Qwen-Image 2.1 ComfyUI copies are averaged too.
+- **🎎 Anima 2.9B preview** loads and trains (the block count is read from the file).
+- **🐛 Fixed:** Min / Max Timestep with the default "sigma" timestep sampling trained the mirrored range (875-1000 trained 1-125) and Logit Mean worked backwards; the shipped presets were not affected.
 
 ---
 
@@ -249,7 +260,7 @@ Everything in this post ships as one zip file. Extract it and you get the 1-clic
 
 ---
 
-## The Grand Tour — All 15 Tabs, With Real 4K Screenshots
+## The Grand Tour — All 16 Tabs, With Real 4K Screenshots
 
 ### 1 — Qwen Image Training
 
@@ -478,19 +489,23 @@ Merge **any number of base models and LoRAs**, each with its own percentage, for
 - Streams one tensor at a time from memory-mapped files on the GPU (or CPU): merging a DoRA into the 26 GB Krea 2 model peaked at 2.5 GB of RAM (PyTorch included) and 4.5 GB of VRAM; untouched tensors are copied byte for byte, metadata is kept, and an interrupted merge never leaves a half-written file.
 - Reads BF16 / FP16 / FP32 models, scaled FP8 and INT8 ConvRot files (written back in their own format, or in BF16 / FP16 / FP32 / FP8), sharded models, bundles such as LTX's single file, the trainer's own LoRA files and the ComfyUI / PEFT / Diffusers layouts; every LoRA layer is matched to its tensor (fused q / k / v and MLP layers included) and anything that does not fit is refused with the reason.
 
-### 13 — LoRA Converter
+### 13 — LoRA Post-Hoc EMA (NEW in V39.4)
+
+Average the checkpoints of **one training run** into one LoRA. The saves near the end of a training differ from save to save; their exponential moving average is often steadier than any single one. Pick the run's folder and the app finds its checkpoints (epoch, step and final saves, in training order), you choose how many of the last ones to use and the average — **Power EMA** (EDM2's σ_rel, newer checkpoints weigh more) or a **fixed beta** — and a table shows each checkpoint's weight before anything is written. Runs on the CPU, no base model needed; Wan 2.2 high-noise expert files and Qwen-Image 2.1's ComfyUI copies of the same saves are averaged into matching files.
+
+### 14 — LoRA Converter
 
 Move your LoRAs between ecosystems without touching a script: **six bidirectional conversion profiles** covering Diffusers, Musubi, ComfyUI and SwarmUI formats, dedicated HunyuanVideo 1.5 and Z-Image conversions, single-file and recursive folder batch processing:
 
 ![LoRA Converter tab](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/G71vAxjHtm8xuqgj4FU4t.png)
 
-### 14 — Image Preprocessing
+### 15 — Image Preprocessing
 
 A unique safety net: this tool runs your dataset through the **actual Musubi Tuner training code** and shows you exactly what the trainer will see — final resolutions, aspect ratios, bucketing decisions. It also catches the classic silent killer: EXIF-rotated images that would train sideways. Preview first, never waste a training run again.
 
 ![Image Preprocessing tab](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/STa9YIEOYrDA1PBZe6YmU.png)
 
-### 15 — Version History
+### 16 — Version History
 
 The full changelog of all 44 releases through V34 now lives **inside the app** — every version in its own collapsible section with an Open / Close All button, so you always know exactly what changed and when. This app is in constant, active development: what you subscribe to today keeps getting better every single week.
 

@@ -189,6 +189,7 @@ SECTION_KEYS: dict[str, list[str]] = {
         "fp8_base",
         "fp8_scaled",
         "gradient_checkpointing",
+        "gradient_checkpointing_skip_blocks",
         "full_bf16",
         "convrot_int8",
         "convrot_int8_bwd",

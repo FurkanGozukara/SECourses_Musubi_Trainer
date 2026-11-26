@@ -56,6 +56,7 @@ persistent_data_loader_workers = true
 seed = 42
 gradient_checkpointing = true
 gradient_checkpointing_cpu_offload = false
+gradient_checkpointing_skip_blocks = 0
 gradient_accumulation_steps = 1
 
 # Torch compile (optional)

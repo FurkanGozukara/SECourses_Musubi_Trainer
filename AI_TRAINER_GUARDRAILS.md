@@ -440,3 +440,35 @@ The first real-file check refused every Z-Image LoRA (its 30 `attention.to_out.0
 ### Regression check
 
 `dont_upload/merge_system/verify_arch.py --script <x>_train_network --network-module <networks.lora_x> --dit <real checkpoint>` on the new model (the trainer's own loader and LoRA network are the reference); `tests/test_model_merge.py::test_lora_output_keeps_every_slice_of_a_fused_tensor`, `::test_z_image_renamed_layers_map_to_the_comfy_file`.
+
+---
+
+## Guardrail 28: Weights split from a fused tensor are separate Parameters
+
+### Rule
+
+- A loader that splits a fused checkpoint tensor (gate / up, q / k / v) into several model weights gives each part its own tensor (`clone()` the `chunk` / `split` results) when any trainer can update parameters in place during the backward pass (fused Adafactor, Automagic: full fine-tuning). `partial_checkpointing.apply` replaces trainable CUDA Parameters that are views of a larger tensor with their own `Parameter` objects (`separate_shared_parameters`) as a safety net; `.data = clone()` is not enough, because the version counter belongs to the Parameter.
+
+### Why this exists
+
+`load_state_dict(assign=True)` with `chunk` views made Qwen-Image 2.1's `img_mlp.gate_layer` and `img_mlp.proj` two views of one tensor sharing one version counter. With partial gradient checkpointing the fused Adafactor hook's in-place update of one half bumped the other's version in a block that had saved that weight in its forward, and fine-tuning stopped in the first backward: "one of the variables needed for gradient computation has been modified by an inplace operation ... output 0 of AsStrided" (agent gc-image-b, 2026-11-26). Full checkpointing recomputes every block, so it never showed; no values were wrong.
+
+### Regression check
+
+`musubi-tuner/tests/test_partial_checkpointing_shared.py` (reproduces the error and its fix on a toy block), `musubi-tuner/tests/test_partial_checkpointing_image_b.py::test_qwen_image_21_fused_gate_up_checkpoint_trains_with_in_place_updates` and `::test_zimage_fused_qkv_checkpoint_trains_with_in_place_updates`, and one real fine-tuning step with `--gradient_checkpointing_skip_blocks` above 0 for every new model with a fused-backward fine-tuning script.
+
+---
+
+## Guardrail 29: A block that skips checkpointing takes the previous block's offloaded output
+
+### Rule
+
+- When a new model implements `set_gradient_checkpointing_skip_blocks`, its first skipped block must accept the input the last checkpointed block returns. With activation CPU offload (`create_cpu_offloading_wrapper`) that output is on the CPU, so the skipped block moves it to its own device first (Wan `WanAttentionBlock.forward`, MiniMax H3's block loop, MOSS-Image `_CheckpointMixin._run`, FLUX.3 Klein also joins its streams on one device). A model whose offload cannot hand over cleanly refuses the combination (LTX does).
+
+### Why this exists
+
+The skip turns checkpointing off for the last blocks only, so a run with activation CPU offload mixes offloaded and normal blocks in one forward; the first normal block received CPU tensors from the offloaded one before the models moved them back (found while porting 2026-11-26 by agents gc-image-a and gc-video).
+
+### Regression check
+
+`musubi-tuner/tests/test_partial_checkpointing_image_a.py::test_activation_cpu_offloading_with_skipped_blocks`, `musubi-tuner/tests/test_partial_checkpointing_image_b.py::test_*_partial_checkpointing_with_activation_offload_on_cpu`, `musubi-tuner/tests/test_partial_checkpointing_video.py::test_ltx_model_refuses_its_own_partial_layouts_and_offloads`, and `sd-scripts/tests/test_gradient_checkpointing_skip_blocks.py` (FLUX.1 with `--cpu_offload_checkpointing`).

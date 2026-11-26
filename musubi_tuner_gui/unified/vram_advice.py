@@ -16,6 +16,7 @@ import os
 from .values import ValueProblem, parse_bool, parse_number, parse_numbers
 
 MORE, LESS = "more", "less"
+SKIP_KEY = "gradient_checkpointing_skip_blocks"  # checkpoint_skip.KEY
 BIG, SMALL = "big", "small"
 
 # on/off settings: (key, size, text when turning it off raises VRAM, text when turning it on lowers it)
@@ -138,6 +139,14 @@ def advise(backend: str, baseline: dict, current: dict, mode: str = "lora") -> l
             add(MORE, BIG, f"Block swap {before:g} → {after:g}: {moved:g} more blocks stay in VRAM (faster, more VRAM)")
         else:
             add(LESS, BIG, f"Block swap {before:g} → {after:g}: {moved:g} more blocks wait in CPU RAM (less VRAM, slower steps)")
+    # partial gradient checkpointing: each skipped block keeps its activations (one block's share of the activation memory)
+    before, after = _number(baseline.get(SKIP_KEY) or 0), _number(current.get(SKIP_KEY) or 0)
+    if SKIP_KEY in current and before is not None and after is not None and before != after:
+        moved = abs(after - before)
+        if after > before:
+            add(MORE, BIG, f"Skip checkpointing {before:g} → {after:g}: {moved:g} more blocks keep their activations (faster steps, more VRAM)")
+        else:
+            add(LESS, BIG, f"Skip checkpointing {before:g} → {after:g}: {moved:g} more blocks recompute their activations (less VRAM, slower steps)")
     before, after = _number(baseline.get("text_encoder_blocks_to_swap")), _number(current.get("text_encoder_blocks_to_swap"))
     if before is not None and after is not None and before != after:
         add(MORE if after < before else LESS, SMALL, f"Text encoder block swap {before:g} → {after:g}: changes VRAM only while caching text and sampling")
@@ -235,7 +244,7 @@ def advice_html(changes: list, preset_path: str | None, gpu: tuple | None) -> st
 
 
 WATCHED_KEYS = frozenset(
-    {"dataset_resolution_width", "dataset_resolution_height", "dataset_target_fps", "dataset_batch_size", "blocks_to_swap",
+    {"dataset_resolution_width", "dataset_resolution_height", "dataset_target_fps", "dataset_batch_size", "blocks_to_swap", SKIP_KEY,
      "text_encoder_blocks_to_swap", "model_version", "task", "network_dim", "optimizer_type", "use_control_images",
      "no_resize_control", "dataset_qwen_image_edit_no_resize_control", "frame_extraction", "dataset_frame_extraction"}
     | {key for keys, full_keys, _extraction in FRAME_RULES.values() for key in keys + full_keys}

@@ -255,6 +255,9 @@ def _shipped_presets():
 
 
 SHIPPED = _shipped_presets()
+# settings added after the shipped presets were written: such a preset loads them at their defaults (partial gradient
+# checkpointing, 2026-11-26; drop a key here once the presets carry it)
+NEWER_THAN_PRESETS = frozenset({"gradient_checkpointing_skip_blocks"})
 
 
 @pytest.mark.skipif(not SHIPPED, reason="kohya presets not converted yet")
@@ -267,7 +270,7 @@ def test_shipped_kohya_presets_load(path, model):
     data = toml.load(path)
     assert data["preset_category"] == "image" and data["preset_model"] == model and data["preset_format"] == 1
     keys = [spec.key for spec in kb.kohya_param_specs(model)]
-    assert set(keys) <= set(data)
+    assert set(keys) - NEWER_THAN_PRESETS <= set(data)
     assert not data["parent_folder_path"] and not data["dataset_config"] and not data["reg_data_dir"]
     folder_mode = FULL_FINE_TUNING_MODE if "Fine_Tuning" in path.replace("\\", "/") else LORA_TRAINING_MODE
     assert data["training_mode"] == folder_mode
@@ -276,6 +279,8 @@ def test_shipped_kohya_presets_load(path, model):
     values, notes = kb.load_kohya_preset(path, model, other)
     assert values["training_mode"] == folder_mode
     assert set(values) == set(keys)
+    for key in (NEWER_THAN_PRESETS & set(keys)) - set(data):
+        assert values[key] == kb.kohya_defaults(model, data["preset_training_type"])[key], key
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -999,6 +1004,16 @@ def test_runtime_tomls_pass_sd_scripts_setup_on_cpu(tmp_path):
             values["reg_data_dir"] = str(_make_dataset(base / "reg", "1_man"))
         path, _data = _runtime_toml(kb.train_kohya_model(model, values, print_only=True))
         jobs.append((f"{model}_{kind}", SCRIPTS[(model, kind)][:-3], path))
+    # partial gradient checkpointing: sd-scripts reads the int and passes its own checks (they run before the model loads)
+    for model, kind in (("flux1_dev", "lora"), ("sdxl", "full")):
+        base = tmp_path / f"{model}_{kind}_skip"
+        base.mkdir()
+        values = _values(base, model, kind, gradient_checkpointing_skip_blocks=3, blocks_to_swap=0)
+        if model == "sdxl":
+            values["reg_data_dir"] = str(_make_dataset(base / "reg", "1_man"))
+        path, data = _runtime_toml(kb.train_kohya_model(model, values, print_only=True))
+        assert data["gradient_checkpointing_skip_blocks"] == 3 and "blocks_to_swap" not in data
+        jobs.append((f"{model}_{kind}_skip", SCRIPTS[(model, kind)][:-3], path))
     # arguments sd-scripts reads with ast.literal_eval when it builds the optimizer and scheduler (tuples, quoted text),
     # the schedulers that need arguments, and network arguments with '=' inside a value
     reg_lrs = r"network_reg_lrs=single_blocks_(\d|10)_=1e-3,double_blocks=2e-3"

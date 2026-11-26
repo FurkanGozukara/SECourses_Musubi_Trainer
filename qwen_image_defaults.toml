@@ -99,6 +99,7 @@ max_data_loader_n_workers = 2
 persistent_data_loader_workers = true
 seed = 99
 gradient_checkpointing = true
+gradient_checkpointing_skip_blocks = 0
 gradient_accumulation_steps = 1
 full_bf16 = false  # [EXPERIMENTAL] Store gradients in BF16. Requires mixed_precision='bf16'; monitor loss for instability.
 full_fp16 = false  # [EXPERIMENTAL] Store gradients in FP16. Saves ~30% VRAM but risk of underflow. Use full_bf16 instead if possible

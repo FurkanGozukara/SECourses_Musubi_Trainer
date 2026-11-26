@@ -20,6 +20,7 @@ from .class_optimizer_and_scheduler import OptimizerAndScheduler
 from .optimizer_catalog import validate_automagic_configuration
 from .class_save_load import SaveLoadSettings
 from .class_text_encoder_outputs_caching import TextEncoderOutputsCaching
+from . import checkpoint_skip
 from .class_training import TrainingSettings
 from .common_gui import (
     text_for_list,
@@ -2254,7 +2255,7 @@ def wan_gui_actions(
                 # training_settings
                 "sdpa", "flash_attn", "sage_attn", "xformers", "split_attn", "use_legacy_sdpa", "max_train_steps", "max_train_epochs",
                 "max_data_loader_n_workers", "persistent_data_loader_workers", "seed", "gradient_checkpointing",
-                "gradient_checkpointing_cpu_offload", "gradient_accumulation_steps", "full_bf16", "full_fp16",
+                "gradient_checkpointing_cpu_offload", "gradient_checkpointing_skip_blocks", "gradient_accumulation_steps", "full_bf16", "full_fp16",
                 "logging_dir", "log_with", "log_prefix", "log_tracker_name", "wandb_run_name", "log_tracker_config",
                 "wandb_api_key", "log_config", "ddp_timeout", "ddp_gradient_as_bucket_view", "ddp_static_graph",
                 # Sample generation settings (from TrainingSettings)
@@ -2324,7 +2325,7 @@ def wan_gui_actions(
                 # training_settings
                 "sdpa", "flash_attn", "sage_attn", "xformers", "split_attn", "use_legacy_sdpa", "max_train_steps", "max_train_epochs",
                 "max_data_loader_n_workers", "persistent_data_loader_workers", "seed", "gradient_checkpointing",
-                "gradient_checkpointing_cpu_offload", "gradient_accumulation_steps", "full_bf16", "full_fp16",
+                "gradient_checkpointing_cpu_offload", "gradient_checkpointing_skip_blocks", "gradient_accumulation_steps", "full_bf16", "full_fp16",
                 "logging_dir", "log_with", "log_prefix", "log_tracker_name", "wandb_run_name", "log_tracker_config",
                 "wandb_api_key", "log_config", "ddp_timeout", "ddp_gradient_as_bucket_view", "ddp_static_graph",
                 # Sample generation settings (from TrainingSettings)
@@ -2394,7 +2395,7 @@ def wan_gui_actions(
                 # training_settings
                 "sdpa", "flash_attn", "sage_attn", "xformers", "split_attn", "use_legacy_sdpa", "max_train_steps", "max_train_epochs",
                 "max_data_loader_n_workers", "persistent_data_loader_workers", "seed", "gradient_checkpointing",
-                "gradient_checkpointing_cpu_offload", "gradient_accumulation_steps", "full_bf16", "full_fp16",
+                "gradient_checkpointing_cpu_offload", "gradient_checkpointing_skip_blocks", "gradient_accumulation_steps", "full_bf16", "full_fp16",
                 "logging_dir", "log_with", "log_prefix", "log_tracker_name", "wandb_run_name", "log_tracker_config",
                 "wandb_api_key", "log_config", "ddp_timeout", "ddp_gradient_as_bucket_view", "ddp_static_graph",
                 # Sample generation settings (from TrainingSettings)
@@ -2465,7 +2466,7 @@ def wan_gui_actions(
                 # training_settings
                 "sdpa", "flash_attn", "sage_attn", "xformers", "split_attn", "use_legacy_sdpa", "max_train_steps", "max_train_epochs",
                 "max_data_loader_n_workers", "persistent_data_loader_workers", "seed", "gradient_checkpointing",
-                "gradient_checkpointing_cpu_offload", "gradient_accumulation_steps", "full_bf16", "full_fp16",
+                "gradient_checkpointing_cpu_offload", "gradient_checkpointing_skip_blocks", "gradient_accumulation_steps", "full_bf16", "full_fp16",
                 "logging_dir", "log_with", "log_prefix", "log_tracker_name", "wandb_run_name", "log_tracker_config",
                 "wandb_api_key", "log_config", "ddp_timeout", "ddp_gradient_as_bucket_view", "ddp_static_graph",
                 # Sample generation settings
@@ -2560,6 +2561,7 @@ def train_wan_model(headless, print_only, parameters):
         parameters = upsert_parameter(parameters, "training_mode", training_mode)
     validate_automagic_configuration(param_dict, warning_callback=None if headless else gr.Warning)
     validate_wan_block_swap_options(param_dict)
+    checkpoint_skip.validate(param_dict, "wan")
     
     # Debug: Log critical caching parameters to diagnose misalignment issues
     log.debug(f"[DEBUG] Critical caching parameters:")
@@ -3774,6 +3776,7 @@ def wan_lora_tab(
         "sdpa": True,
         "seed": 99,
         "gradient_checkpointing": True,
+        "gradient_checkpointing_skip_blocks": 0,
         "mixed_precision": "bf16",
         "sample_width": 960,
         "sample_height": 960,
@@ -3882,7 +3885,7 @@ def wan_lora_tab(
     training_accordion = gr.Accordion("Training Settings", open=False, elem_classes="training_background")
     accordions.append(training_accordion)
     with training_accordion:
-        training_settings = TrainingSettings(headless=headless, config=config)
+        training_settings = TrainingSettings(headless=headless, config=config, checkpoint_skip_backend="wan")
 
     # Network Settings accordion (LoRA specific)
     network_accordion = gr.Accordion("Network Settings", open=False, elem_classes="network_background")
@@ -4061,6 +4064,7 @@ def wan_lora_tab(
         training_settings.seed,
         training_settings.gradient_checkpointing,
         training_settings.gradient_checkpointing_cpu_offload,
+        training_settings.gradient_checkpointing_skip_blocks,
         training_settings.gradient_accumulation_steps,
         training_settings.full_bf16,
         training_settings.full_fp16,

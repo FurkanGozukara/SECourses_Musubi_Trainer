@@ -4,6 +4,46 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V39.4 — 26 November 2026 — ⚡ Skip-Checkpointing Presets, 🎛️ Run Control, 📈 LoRA Post-Hoc EMA",
+        """
+**⚡ New setting for every model: Skip Checkpointing on Last N Blocks — spare VRAM becomes faster training, and the presets use it.**
+
+- With gradient checkpointing, every block recomputes its forward pass during the backward pass. The new setting (⚡ Memory & Speed, next to Gradient Checkpointing; LoRA and Fine-Tuning, every musubi model plus FLUX.1 and SDXL) lets the last N blocks keep their activations instead: more VRAM, fewer recomputations, **exactly the same gradients**. 0 (the default) checkpoints every block as before; the range is the model's block count (for example 0-60 for Qwen Image, 0-25 for FLUX.2 Klein 4B). It needs Gradient Checkpointing and cannot be combined with Block Swap; Start, Print Command and Save explain any conflict, and the VRAM panel shows the change.
+- Each skipped block costs about 0.2-1.6 GB (HiDream-O1 0.18, Anima 0.44, MOSS-Image 0.7, FIBO 2.0 1.0, Qwen-Image 2.1 1.6) and saves about 0.6-0.9 % of the step time (RTX A6000). FLUX.2 Klein with Compile gains far more: all 25 blocks skipped trained 3x faster. Wan, MiniMax H3, Kandinsky 6 and FLUX.1 gain no measurable time on a 48 GB card, so their presets are unchanged.
+- **Re-tuned presets:** every shipped preset that trains without block swap and had VRAM to spare now skips as many blocks as keep it at least 1.5 GB under its tier, where that made it at least 3 % faster. Measured on an RTX A6000 (the speeds from the quiet steps of runs on a busy shared server, so they are less exact than the presets' other numbers); the file names carry the new measured peak:
+  - **Anima**: LoRA 24 / 32 GB with all 28 blocks (20.8 GB): 2.89 → 1.99 s/step; 16 / 12 GB 15 / 7 blocks; the INT8 LoRA presets for 10-32 GB 5-28 blocks (24 / 32 GB: 3.93 → 2.55 s/step); fine-tuning 10-32 GB 6-28 blocks (24 / 32 GB: 1.12 → 0.91 s/step).
+  - **MOSS-Image** LoRA 32 GB 21 blocks (29.8 GB): 3.45 → 3.04 s/step, 24 GB 11 blocks; **MOSS-Image Edit** 32 GB 9 blocks (BF16) and 12 (INT8: 6.61 → 6.11 s/step), INT8 24 GB 6.
+  - **FIBO 2.0** LoRA 32 GB 8 blocks (29.4 GB): 4.94 → 4.76 s/step; INT8 24 / 32 GB 8 / 16 blocks (5.01 → 4.59); **FIBO 2.0 Edit** INT8 32 GB 7 blocks (9.64 → 9.19).
+  - **FLUX.3 Klein** 24 GB 15 blocks (22.5 GB): 3.07 → 2.76 s/step; **FLUX.3 Klein Edit** 24 / 32 GB 5 / 12 blocks (32 GB: 5.98 → 5.41).
+  - **FLUX.2 Klein 4B** LoRA 16 GB 8 blocks (14.2 GB): 1.44 → 1.34 s/step, fine-tuning 24 GB 14 blocks (22 GB): 2.45 → 2.26; **Klein 9B** LoRA 32 GB 14 blocks (29.9 GB): 2.77 → 2.51.
+  - **Krea 2** LoRA 32 GB 4 blocks (28.7 GB): 6.12 → 5.84 s/step.
+  - **LTX 2.3** LoRA 24 / 32 GB 9 / 23 blocks (32 GB: 30.3 GB, 6.44 → 5.51 s/step); **LTX 2.5** INT8 LoRA 24 / 32 GB 10 / 25 blocks (32 GB: 30.2 GB, 6.73 → 5.27).
+  - **Z-Image Base** LoRA 24 / 32 GB 11 / 24 blocks (32 GB: 30.2 GB, 2.63 → 2.17 s/step).
+  - **Mage-Flow** LoRA 16 GB 5 of 12 blocks (14 GB): 1.62 → 1.47 s/step; **Mage-Flow Edit** 24 GB 7 blocks (21.6 GB): 2.47 → 2.17.
+- 38 presets changed; those that had no room or gained less than 3 % stay exactly as they were (SDXL fine-tuning gained 2.6 %, Ideogram 4, Krea 2 Turbo, Qwen-Image 2.1 and others too little). If the app remembered one of the renamed presets, pick your GPU tier again: it loads the new file.
+
+**🎛️ Run control in the live monitor: Save now, Sample now, Save state, Pause / Resume, Stop after saving.**
+
+- While a training runs, the monitor shows buttons that act on it after its next step: 💾 **Save now** (the LoRA / model at the current step), 🖼️ **Sample now** (your sample prompts, at any time), 📦 **Save state** (to resume later), ⏸️ **Pause** (frees the GPU memory without ending the training) / ▶️ **Resume**, and ⏹️ **Stop after saving** (saves the model and the training state, then ends cleanly so you can resume). Works for the musubi trainers and FLUX.1 / SDXL LoRA (kohya sd-scripts 0.13.0's run control, ported); pause also works with H2D-only block swap.
+- After a run, the monitor lists the training images with the highest loss: an image whose loss stays high often has a caption that does not fit it. The trainer also writes `<output>/<name>_run/` (status, events, a per-image loss log) for scripts and AI agents.
+- Checked on real trainings: training is unchanged with run control on (the same losses), every command works in both musubi training loops and on FLUX.1 / SDXL, and a stopped run resumes where it stopped.
+
+**📈 New tool: LoRA Post-Hoc EMA (Tools tab).**
+
+- Averages the checkpoints of one training run into one LoRA: the saves near the end of a training differ from save to save, and their exponential moving average is often steadier than any single one. Pick the run's folder, choose how many of the last checkpoints to use and the average (Power EMA with σ_rel, or a fixed beta); the table shows each checkpoint's weight before anything is written. Runs on the CPU, no base model needed.
+- Wan 2.2 high-noise expert files and Qwen-Image 2.1's ComfyUI copies of the same saves are averaged into matching files.
+
+**🎎 Anima 2.9B preview** — the grown Anima checkpoint (40 blocks instead of 28) loads and trains: the trainer reads the block count from the file.
+
+**🐛 Fixes**
+
+- **Min / Max Timestep with the default "sigma" timestep sampling trained the mirrored range:** Min 875 / Max 1000 trained timesteps 1-125, and Logit Mean worked backwards. Fixed (the shipped presets were not affected: none sets a range in that mode).
+- **Fine-tuning with skipped blocks** stopped in its first step on models whose loader splits a fused weight (Qwen-Image 2.1, Z-Image): every split weight is now its own tensor. Found and fixed before release; no values were ever wrong.
+
+**🧪 Checked:** every model trained real steps with the new setting on the 8x RTX A6000 server (LoRA and fine-tuning); the full test suites pass (GUI 2327 passed, trainer 2132, kohya sd-scripts 261).
+""",
+    ),
+    (
         "V39.3 — 23 November 2026 — 🧬 Model Merger for Every Model, Gradio 6.32",
         """
 **🧬 New Model Merger (Tools tab): any number of base models and LoRAs, each with its own percentage, for every model the trainer supports.**

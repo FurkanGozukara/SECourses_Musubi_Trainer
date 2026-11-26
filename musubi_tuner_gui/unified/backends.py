@@ -28,6 +28,7 @@ from .arguments import ARGUMENT_KEYS, argument_problems, normalize_items
 from .arguments import LITERAL_KEYS as LITERAL_ARGUMENT_KEYS
 from .legacy_tabs import LEGACY_BACKENDS, actions_callable, legacy_module
 from .param_spec import FULL, LORA, ParamSpec
+from .run_control import RUN_CONTROL_KEY
 from .schema import PATH_KINDS, PATH_TEXT_KEYS, WHOLE_NUMBER_KEYS, ZERO_MEANS_UNSET, arg_type, build_param_specs, resolve_placeholders
 from .values import ValueProblem, json_like_number, parse_bool, parse_number, to_trainer_value
 
@@ -231,6 +232,10 @@ def install_toml_type_gate() -> None:
         name = getattr(_ACTIVE_TRAINER, "name", None)
         if name:
             parameters = enforce_trainer_types(name, list(parameters))
+            # every unified run is observable and controllable from the live monitor (unified/run_control.py); a trainer
+            # whose loop has no run control ignores the key (argparse keeps unknown TOML keys unused)
+            if not any(key == RUN_CONTROL_KEY for key, _ in parameters):
+                parameters.append((RUN_CONTROL_KEY, True))
         return original(parameters, *args, **kwargs)
 
     gated._unified_gate = True
@@ -332,7 +337,39 @@ class Backend:
                     problems.append(f"{spec.label or spec.key}: {exc}")
         # Wan 2.2 high + low noise DoRA trains one magnitude per expert (<name>.safetensors for the low-noise model,
         # <name>_high_noise.safetensors for the high-noise model): nothing to refuse
+        problems.extend(self.checkpoint_skip_problems(values, mode))
         return problems
+
+    def checkpoint_skip_problems(self, values: dict, mode: str | None = None) -> list[str]:
+        """Skip Checkpointing on Last N Blocks with settings the trainers refuse (block swap, LTX's blockwise checkpointing,
+        more blocks than the model checkpoints) or ignore (gradient checkpointing off). Save refuses them too: such a
+        preset could not run as saved."""
+        from ..checkpoint_skip import KEY, problems as skip_problems
+
+        specs = self.spec_map()
+        spec = specs.get(KEY)
+        if spec is None or (mode is not None and mode not in spec.modes):
+            return []
+        try:
+            skip = self.trainer_value(KEY, values.get(KEY, spec.default))
+        except ValueProblem:
+            return []  # listed by the input check
+        if isinstance(skip, float) and not skip.is_integer() and self.whole_number(KEY):
+            return []  # listed by the input check
+        shown, labels = {KEY: skip}, {KEY: spec.label}
+        for key in (
+            "blocks_to_swap", "gradient_checkpointing", "gradient_checkpointing_cpu_offload", "blockwise_checkpointing",
+            "blocks_to_checkpoint", "model_family", "model_version", "task", "model_variant", "dit",
+        ):
+            other = specs.get(key)
+            if other is None:
+                continue
+            labels[key] = other.label
+            try:
+                shown[key] = self.trainer_value(key, values.get(key, other.default))
+            except ValueProblem:
+                shown[key] = other.default  # listed by the input check; judged at its default here
+        return skip_problems(shown, self.name, labels)
 
     def check(self, values: dict, mode: str | None = None) -> list[str]:
         """Everything Start / Print Command must refuse before they run."""

@@ -26,10 +26,14 @@ class TrainingSettings:
         headless: bool,
         config: GUIConfig,
         supported_attention: set[str] | None = None,
+        checkpoint_skip_backend: str | None = None,
     ) -> None:
         self.config = config
         self.headless = headless
         self.supported_attention = supported_attention
+        # trainer name for the partial gradient checkpointing field (checkpoint_skip.BLOCK_COUNTS); None: no field
+        self.checkpoint_skip_backend = checkpoint_skip_backend
+        self.gradient_checkpointing_skip_blocks = None
 
         # Initialize the UI components
         self.initialize_ui_components()
@@ -121,6 +125,11 @@ class TrainingSettings:
                 info="Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
                 value=self.config.get("gradient_checkpointing_cpu_offload", False),
             )
+
+            if self.checkpoint_skip_backend:
+                from .checkpoint_skip import KEY, slider
+
+                self.gradient_checkpointing_skip_blocks = slider(self.checkpoint_skip_backend, self.config.get(KEY, 0))
 
             self.gradient_accumulation_steps = gr.Number(
                 label="Gradient Accumulation Steps",

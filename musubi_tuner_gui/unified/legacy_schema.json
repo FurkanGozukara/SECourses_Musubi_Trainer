@@ -1,6 +1,6 @@
 {
- "generated": "2026-10-29T10:45:02",
- "gradio": "6.31.0",
+ "generated": "2026-11-26T06:06:10",
+ "gradio": "6.32.0",
  "backends": {
   "qwen_image": {
    "module": "musubi_tuner_gui.qwen_image_lora_gui",
@@ -51,6 +51,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -963,6 +964,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM usage but slows training",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-60.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 60,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -3487,6 +3503,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -4822,6 +4839,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-32.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 32,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -6424,6 +6456,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -7800,6 +7833,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-56 (FLUX.2 dev), 0-32 (FLUX.2 Klein 9B), 0-25 (FLUX.2 Klein 4B).",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 56,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -9289,6 +9337,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -10593,6 +10642,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-34.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 34,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -12099,6 +12163,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -13581,6 +13646,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-28.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 28,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -15145,6 +15225,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -16622,6 +16703,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-34.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 34,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -18172,6 +18268,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -19456,6 +19553,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-36.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 36,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -20973,6 +21085,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -22285,6 +22398,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-12.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 12,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -23841,6 +23969,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -25152,6 +25281,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-43.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 43,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -26693,6 +26837,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -28031,6 +28176,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-44.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 44,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -29854,6 +30014,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -31173,6 +31334,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-48.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 48,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -32769,6 +32945,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -34064,6 +34241,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-40 (Anima 2.9B), 0-28 (Anima).",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 40,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -35695,6 +35887,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -36987,6 +37180,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-36.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 36,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -38694,6 +38902,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -40530,6 +40739,21 @@
       "Training Settings"
      ]
     },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-40 (Wan 14B), 0-30 (Wan 1.3B).",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 40,
+     "step": 1,
+     "precision": null,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
     "gradient_accumulation_steps": {
      "cls": "Number",
      "label": "Gradient Accumulation Steps",
@@ -42111,6 +42335,7 @@
     "block_swap_ring_size",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "blockwise_checkpointing",
     "blocks_to_checkpoint",
     "ltx2_low_ram_load",
@@ -43206,6 +43431,21 @@
      "label": "Checkpointing CPU offload",
      "info": "Offload checkpointed activations to CPU (more RAM, less VRAM).",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Quantization and Memory Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. LTX: keep Blocks to checkpoint at -1 and Checkpointing CPU offload off. Range 0-48.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 48,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -45770,6 +46010,7 @@
     "block_swap_ring_size",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "dataset_config_mode",
     "dataset_config",
     "parent_folder_path",
@@ -46426,6 +46667,21 @@
      "label": "Checkpointing CPU offload",
      "info": "Offload checkpointed activations to CPU (more RAM, less VRAM). Incompatible with H2D-only swap.",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Quantization and Memory Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-50.",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 50,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -48658,6 +48914,7 @@
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -50071,6 +50328,21 @@
      "label": "Gradient Checkpointing CPU Offload",
      "info": "Offload activations to CPU when using gradient checkpointing. Reduces VRAM at the cost of speed",
      "value": false,
+     "interactive": null,
+     "visible": true,
+     "parents": [
+      "Training Settings"
+     ]
+    },
+    "gradient_checkpointing_skip_blocks": {
+     "cls": "Slider",
+     "label": "Skip Checkpointing on Last N Blocks",
+     "info": "The last N blocks keep their activations instead of recomputing them in the backward pass: faster steps for more VRAM, the same gradients. 0 = every block checkpointed. Needs Gradient Checkpointing; not with block swap. Range 0-68 (Kandinsky 6 Pro), 0-36 (Kandinsky 6 Lite).",
+     "value": 0,
+     "minimum": 0,
+     "maximum": 68,
+     "step": 1,
+     "precision": null,
      "interactive": null,
      "visible": true,
      "parents": [
@@ -51957,6 +52229,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -52665,6 +52941,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -53233,6 +53513,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -53769,6 +54053,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "gradient_accumulation_steps": {
     "type": "int",
@@ -54326,6 +54614,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "gradient_accumulation_steps": {
     "type": "int",
@@ -54893,6 +55185,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -55430,6 +55726,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -55954,6 +56254,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "gradient_accumulation_steps": {
     "type": "int",
@@ -56484,6 +56788,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -57008,6 +57316,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "gradient_accumulation_steps": {
     "type": "int",
@@ -57593,6 +57905,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -58154,6 +58470,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "gradient_accumulation_steps": {
     "type": "int",
@@ -58720,6 +59040,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "gradient_accumulation_steps": {
     "type": "int",
@@ -59390,6 +59714,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "gradient_accumulation_steps": {
     "type": "int",
     "default": 1
@@ -59901,6 +60229,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "blockwise_checkpointing": {
     "type": "bool",
@@ -60497,6 +60829,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "dataset_config": {
     "type": "custom:Path",
@@ -61123,6 +61459,10 @@
    "gradient_checkpointing_cpu_offload": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "gradient_accumulation_steps": {
     "type": "int",
@@ -61756,6 +62096,10 @@
     "type": "bool",
     "default": false
    },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
+   },
    "cpu_offload_checkpointing": {
     "type": "bool",
     "default": false
@@ -62336,6 +62680,10 @@
    "gradient_checkpointing": {
     "type": "bool",
     "default": false
+   },
+   "gradient_checkpointing_skip_blocks": {
+    "type": "int",
+    "default": 0
    },
    "fp8_base": {
     "type": "bool",

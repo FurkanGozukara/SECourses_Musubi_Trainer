@@ -37,6 +37,7 @@ from datetime import datetime
 import gradio as gr
 import toml
 
+from . import checkpoint_skip
 from .class_accelerate_launch import AccelerateLaunch
 from .class_command_executor import CommandExecutor
 from .class_configuration_file import ConfigurationFile
@@ -129,6 +130,7 @@ MINIMAX_H3_PARAM_KEYS = [
     "block_swap_ring_size",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     # Dataset (GUI-only, consumed by the dataset TOML generator)
     "dataset_config_mode",
     "dataset_config",
@@ -417,6 +419,7 @@ MINIMAX_H3_DEFAULTS = {
     "block_swap_ring_size": 2,
     "gradient_checkpointing": True,
     "gradient_checkpointing_cpu_offload": False,
+    "gradient_checkpointing_skip_blocks": 0,
     "dataset_config_mode": "Generate from Folder Structure",
     "dataset_config": "",
     "parent_folder_path": "",
@@ -715,6 +718,8 @@ def _validate_minimax_h3_parameters(param_dict: dict, *, validate_paths: bool = 
             raise ValueError("block_swap_h2d_only requires gradient_checkpointing.")
         if param_dict.get("gradient_checkpointing_cpu_offload"):
             raise ValueError("gradient_checkpointing_cpu_offload is incompatible with block_swap_h2d_only.")
+    if validate_paths:  # a run; a save keeps what was set (the unified Save refuses it first)
+        checkpoint_skip.validate(param_dict, "minimax_h3")
 
     te_swap = _to_int(param_dict.get("text_encoder_blocks_to_swap"))
     if te_swap < 0 or te_swap > 50:
@@ -1531,6 +1536,7 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
                     info="Offload checkpointed activations to CPU (more RAM, less VRAM). Incompatible with H2D-only swap.",
                 ),
             )
+            reg(checkpoint_skip.KEY, checkpoint_skip.slider("minimax_h3", get_value(checkpoint_skip.KEY)))
             text_encoder_blocks_to_swap = reg(
                 "text_encoder_blocks_to_swap",
                 gr.Slider(

@@ -2448,6 +2448,11 @@ def SaveConfigFileToRun(
         ]
         if name in zero_to_none_params and value == 0:
             value = None
+        # partial gradient checkpointing: an int under its dest, 0 included (a Gradio number can arrive as 4.0)
+        if name == "gradient_checkpointing_skip_blocks":
+            from .checkpoint_skip import runtime_value
+
+            value = runtime_value(value)
         
         # Skip compile_dynamic when it's "auto" (the default value)
         if name == "compile_dynamic" and value == "auto":

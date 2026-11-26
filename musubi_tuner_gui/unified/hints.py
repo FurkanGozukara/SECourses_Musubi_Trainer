@@ -129,7 +129,7 @@ MODEL_HINTS: dict[str, dict] = {
             "Reload or run the fine-tune with the same model version (klein-base-9b or klein-9b); it is not detected automatically.",
         ],
         "vram": {
-            "lora": "LoRA at 1024 px, rank 128: 22.4 GB without block swap (32 GB) down to 9.7 GB with block swap 17 (12 GB); 10 and 8 GB swap 18 at rank 64 / 32 (7.6 / 6.1 GB).",
+            "lora": "LoRA at 1024 px, rank 128: 29.9 GB without block swap and the last 14 blocks not checkpointed (32 GB) down to 9.7 GB with block swap 17 (12 GB); 10 and 8 GB swap 18 at rank 64 / 32 (7.6 / 6.1 GB).",
             "full": "Fine-tuning at 1024 px: 24.4 GB without block swap (32 GB), 20.4 GB with block swap 4, 14.3 GB with block swap 12, 10.3 GB with block swap 17 (12 GB); no preset fits 10 GB or less.",
         },
         "dataset": "1024x1024 images (sides in multiples of 16) with same-name .txt captions; control_images only for reference-image training.",
@@ -154,7 +154,7 @@ MODEL_HINTS: dict[str, dict] = {
             "Reload or run the fine-tune with the same model version (klein-base-4b or klein-4b); it is not detected automatically.",
         ],
         "vram": {
-            "lora": "LoRA at 1024 px, rank 128: 11.1 GB without block swap (16 GB) down to 5.8 GB with block swap 11 (8 GB); 24 and 32 GB use 22.3 GB without gradient checkpointing; 6 GB: 4.2 GB at 768 px.",
+            "lora": "LoRA at 1024 px, rank 128: 14.2 GB without block swap and the last 8 blocks not checkpointed (16 GB) down to 5.8 GB with block swap 11 (8 GB); 24 and 32 GB use 22.3 GB without gradient checkpointing; 6 GB: 4.2 GB at 768 px.",
             "full": "Fine-tuning at 1024 px: 12.1 GB without block swap (16-32 GB), 9.4 GB with block swap 6, 8.0 GB with block swap 8, 5.8 GB with block swap 13 and activation CPU offload (8 GB).",
         },
         "dataset": "1024x1024 images (sides in multiples of 16) with same-name .txt captions; control_images only for reference-image training.",
@@ -253,7 +253,7 @@ MODEL_HINTS: dict[str, dict] = {
             "FP8 base options are LoRA-only; fine-tuning trains unquantized weights.",
         ],
         "vram": {
-            "lora": "LoRA at 1024 px, rank 128: 16.4 GB without block swap (24 and 32 GB) down to 6.4 GB with block swap 28 (8 GB); 6 GB: 4.1 GB at 768 px, rank 32.",
+            "lora": "LoRA at 1024 px, rank 128: 22.2 GB (24 GB) and 30.2 GB (32 GB) without block swap, the last 11 / 24 blocks not checkpointed, down to 6.4 GB with block swap 28 (8 GB); 6 GB: 4.1 GB at 768 px, rank 32.",
             "full": "Fine-tuning at 1024 px: 15.3 GB without block swap (24 and 32 GB) down to 6.4 GB with block swap 28 (8 GB); 6 GB: 4.1 GB at 512 px.",
         },
         "dataset": "1024x1024 images in folders like 1_name with same-name .txt captions.",
@@ -363,7 +363,7 @@ MODEL_HINTS: dict[str, dict] = {
             "10 GB and smaller tiers cache the text encoder on the CPU.",
             "These presets are for text-to-image datasets: reference images (editing) add their tokens and keep the reference stream on the GPU, so train editing LoRAs in the FLUX.3 Klein Edit card, whose presets were measured with one reference per image.",
         ],
-        "vram": "24 GB trains without block swap (14.5 GB peak); 16, 12 and 10 GB swap 2, 16 and 25 blocks (H2D-only); 8 and 6 GB swap 22 and 24 blocks with activation CPU offload (6.2 and 4.3 GB).",
+        "vram": "24 GB trains without block swap with the last 15 blocks not checkpointed (22.5 GB peak); 16, 12 and 10 GB swap 2, 16 and 25 blocks (H2D-only); 8 and 6 GB swap 22 and 24 blocks with activation CPU offload (6.2 and 4.3 GB).",
         "dataset": "1024x1024 images in folders like 1_name with same-name .txt captions.",
     },
     "flux3_klein_edit": {
@@ -382,7 +382,7 @@ MODEL_HINTS: dict[str, dict] = {
             "More references per target add their tokens and need more VRAM than the listed peak: pick a lower tier.",
             "5.96 s/step without block swap on an RTX A6000 (32 and 24 GB presets), 6.59 s/step with 13 blocks streamed H2D-only (16 GB).",
         ],
-        "vram": "24 and 32 GB train without block swap (16.9 GB peak); 16 GB streams 13 blocks H2D-only (14.3 GB); 12 GB swaps 24 blocks with activation CPU offload (10.3 GB); 10 GB trains 768 px (8.3 GB) and 8 GB 512 px with an FP8 base (6.3 GB); nothing fits 6 GB.",
+        "vram": "24 and 32 GB train without block swap, the last 5 / 12 blocks not checkpointed (21.5 / 29.5 GB); 16 GB streams 13 blocks H2D-only (14.3 GB); 12 GB swaps 24 blocks with activation CPU offload (10.3 GB); 10 GB trains 768 px (8.3 GB) and 8 GB 512 px with an FP8 base (6.3 GB); nothing fits 6 GB.",
         "dataset": "1024x1024 target images with same-name .txt captions plus one reference per target in control_images (photo_0.png).",
     },
     "moss_image": {
@@ -542,7 +542,7 @@ MODEL_HINTS: dict[str, dict] = {
             "The 24 and 32 GB Fast presets turn off gradient checkpointing (about 0.5 s/step on an RTX 5090).",
             "10 GB and smaller tiers cache the text encoder on the CPU; the 6 GB tier uses rank 64 with activation CPU offload.",
         ],
-        "vram": "16 GB trains without block swap (11.2 GB peak); at most 10 blocks swap, and even the 6 GB tier keeps 1024 px.",
+        "vram": "16 GB trains without block swap with the last 5 blocks not checkpointed (14 GB peak); at most 10 blocks swap, and even the 6 GB tier keeps 1024 px.",
         "dataset": "1024x1024 images in folders like 1_name with same-name .txt captions.",
     },
     "mage_flow_edit": {
@@ -622,7 +622,7 @@ MODEL_HINTS: dict[str, dict] = {
             "6.44 s/step on an RTX A6000 with block swap 1 (32 GB); 12.79, 19.24, 22.41 and 24.42 s/step with 17, 33, 41 and 45 blocks on the ring (24, 16, 12 and 10 GB), measured one preset at a time.",
         ],
         "vram": {
-            "lora": "BF16 presets: 32 GB without block swap (29.7 GB), 24, 16, 12 and 10 GB with 17, 33, 41 and 45 blocks H2D-only (22.2, 14.2, 10.2 and 8.2 GB), 8 GB at rank 64 with 46 blocks and activation CPU offload (6.4 GB). INT8 presets: 24 and 32 GB without block swap (17.8 GB), 16, 12 and 10 GB with 16, 32 and 40 blocks H2D-only (14.3, 10.3 and 8.2 GB), 8 GB at rank 64 with 40 blocks and activation CPU offload (6.4 GB). Text caching alone peaks at 5.7 GB, so no preset fits 6 GB; up to 47 of the 48 blocks can be swapped.",
+            "lora": "BF16 presets: 32 GB without block swap (29.7 GB), 24, 16, 12 and 10 GB with 17, 33, 41 and 45 blocks H2D-only (22.2, 14.2, 10.2 and 8.2 GB), 8 GB at rank 64 with 46 blocks and activation CPU offload (6.4 GB). INT8 presets: 24 and 32 GB without block swap, the last 10 / 25 blocks not checkpointed (22 / 30.2 GB), 16, 12 and 10 GB with 16, 32 and 40 blocks H2D-only (14.3, 10.3 and 8.2 GB), 8 GB at rank 64 with 40 blocks and activation CPU offload (6.4 GB). Text caching alone peaks at 5.7 GB, so no preset fits 6 GB; up to 47 of the 48 blocks can be swapped.",
             "full": "32 GB with block swap 1 (30.2 GB); 24, 16, 12 and 10 GB swap 17, 33, 41 and 45 blocks through the trainable ring (22.2, 14.2, 10.2 and 8.2 GB); nothing fits 8 GB; up to 47 of the 48 blocks can be swapped on the trainable ring.",
         },
         "dataset": "Images (1-frame samples), videos or both at 768x512 in 32 px steps, 8k+1 frames resampled to 25 fps, .txt captions; Audio + Video uses each folder's videos and needs their sound described.",
@@ -649,7 +649,7 @@ MODEL_HINTS: dict[str, dict] = {
             "By default the final checkpoint is merged after training into a single-file LTX bundle (about 43 GB on disk, as Windows shows it).",
         ],
         "vram": {
-            "lora": "LoRA at 768x512, 33 frames, rank 128: 18.3 GB peak without block swap (24 and 32 GB), 14.2 GB with block swap 18 H2D-only (16 GB), 10.3 GB with block swap 34 H2D-only (12 GB), 8.3 GB with block swap 42 H2D-only (10 GB), 5.9 GB at rank 64 with block swap 42, activation CPU offload and Low-VRAM Text Caching (8 GB); up to 47 of the 48 blocks can be swapped.",
+            "lora": "LoRA at 768x512, 33 frames, rank 128: 21.9 / 30.3 GB without block swap and the last 9 / 23 blocks not checkpointed (24 / 32 GB), 14.2 GB with block swap 18 H2D-only (16 GB), 10.3 GB with block swap 34 H2D-only (12 GB), 8.3 GB with block swap 42 H2D-only (10 GB), 5.9 GB at rank 64 with block swap 42, activation CPU offload and Low-VRAM Text Caching (8 GB); up to 47 of the 48 blocks can be swapped.",
             "full": "Fine-tuning at 768x512, 33 frames: 30.4 GB with block swap 1 (32 GB), 21.9 GB with block swap 18 (24 GB), 13.9 GB with block swap 34 (16 GB), 9.9 GB with block swap 42 (12 GB), 7.9 GB with block swap 46 (10 GB); up to 47 of the 48 blocks can be swapped.",
         },
         "dataset": "Images (1-frame samples), videos or both at 768x512 in 32 px steps, 8k+1 frames (rounded down; presets: 33) resampled to 25 fps, .txt captions; Audio + Video uses each folder's videos and needs their sound described.",
@@ -747,3 +747,10 @@ MODEL_HINTS: dict[str, dict] = {
         "dataset": "Sub-folders such as 1_my_voice with audio clips (.wav, .flac, .mp3, .ogg, .m4a, .aac, .opus, .wma) and/or videos with sound, each with a same-stem .txt caption describing the sound.",
     },
 }
+
+# Partial gradient checkpointing (checkpoint_skip.py) works the same way for every model: one shared tip. The field's own
+# help text gives each model's range (its checkpointed block count, from the model code).
+from ..checkpoint_skip import TIP as CHECKPOINT_SKIP_TIP  # noqa: E402
+
+for _hints in MODEL_HINTS.values():
+    _hints["all"] = list(_hints["all"]) + [CHECKPOINT_SKIP_TIP]

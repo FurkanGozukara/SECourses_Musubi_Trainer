@@ -35,6 +35,7 @@ from musubi_tuner_gui.changelog_gui import version_history_tab
 from musubi_tuner_gui.lora_extractor_gui import lora_extractor_tab
 from musubi_tuner_gui.model_merge.ui import model_merge_tab
 from musubi_tuner_gui.lora_convert_gui import lora_convert_tab
+from musubi_tuner_gui.lora_ema_gui import lora_ema_tab
 from musubi_tuner_gui.custom_logging import setup_logging
 from musubi_tuner_gui.class_gui_config import GUIConfig
 from musubi_tuner_gui.class_tab_config_manager import TabConfigManager
@@ -159,6 +160,8 @@ def initialize_ui_interface(config_manager, headless, release_info, readme_conte
                         lora_extractor_tab(headless=headless, config=None)
                     with gr.Tab("Model Merger"):
                         model_merge_tab(headless=headless)
+                    with gr.Tab("LoRA Post-Hoc EMA"):
+                        lora_ema_tab(headless=headless)
                     with gr.Tab("LoRA Converter"):
                         lora_convert_tab(headless=headless, config=None)
 

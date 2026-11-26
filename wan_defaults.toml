@@ -97,6 +97,7 @@ max_data_loader_n_workers = 2  # Number of data loader workers
 persistent_data_loader_workers = true  # Keep data loader workers persistent
 seed = 99  # Random seed for reproducibility
 gradient_checkpointing = true  # Enable gradient checkpointing to save VRAM
+gradient_checkpointing_skip_blocks = 0  # Partial gradient checkpointing: the last N blocks keep their activations (0 = all checkpointed)
 gradient_accumulation_steps = 1  # Number of gradient accumulation steps
 full_bf16 = false  # EXPERIMENTAL: Store gradients in BF16 to save VRAM (currently disabled in backend)
 full_fp16 = false  # EXPERIMENTAL: Store gradients in FP16 to save VRAM (currently disabled in backend)

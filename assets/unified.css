@@ -519,3 +519,29 @@
     background: linear-gradient(135deg, var(--ud-accent), var(--ud-accent-2)); }
 .ud-best-path { display: block; margin-top: 5px; font-size: 13.5px; word-break: break-all; }
 .ud-best-reasons { margin: 6px 0 0 18px; padding: 0; font-size: 14px; line-height: 1.45; }
+
+/* run control in the live monitor (unified/run_control.py): buttons for a running training, answers, hardest files */
+.mon-rc:empty { display: none; }
+.ud-rc { margin: 8px 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--ud-card-border);
+    background: linear-gradient(120deg, var(--ud-soft), transparent 80%); }
+.ud-rc-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.ud-rc-title { font-weight: 800; }
+.ud-rc-state { font-weight: 700; }
+.ud-rc-state-paused { color: var(--ud-warn); }
+.ud-rc-state-failed, .ud-rc-state-aborted, .ud-rc-state-interrupted { color: var(--ud-bad); }
+.ud-rc-dim { color: var(--ud-muted); font-size: 13.5px; }
+.ud-rc-msg { font-size: 14px; font-weight: 600; }
+.ud-rc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ud-rc-btn { padding: 6px 12px; border-radius: 9px; cursor: pointer; font-weight: 700; font-size: 14.5px;
+    border: 1px solid var(--ud-card-border); background: var(--ud-card-bg); color: inherit; }
+.ud-rc-btn:hover:not(:disabled) { background: var(--ud-soft-2); }
+.ud-rc-btn:disabled { opacity: 0.5; cursor: default; }
+.ud-rc-primary { color: #fff; border: none; background: linear-gradient(135deg, var(--ud-accent), var(--ud-accent-2)); }
+.ud-rc-stop { border-color: color-mix(in srgb, var(--ud-bad) 55%, transparent); }
+.ud-rc-confirm { color: #fff; background: var(--ud-bad); border-color: var(--ud-bad); }
+.ud-rc-results { margin: 8px 0 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.5; word-break: break-word; }
+.ud-rc-bad { color: var(--ud-bad); }
+.ud-rc-hard { margin-top: 8px; }
+.ud-rc-sub { font-weight: 700; font-size: 14.5px; }
+.ud-rc-hard ol { margin: 4px 0 0 20px; padding: 0; font-size: 14px; line-height: 1.5; }
+.ud-rc-hard code { word-break: break-all; }

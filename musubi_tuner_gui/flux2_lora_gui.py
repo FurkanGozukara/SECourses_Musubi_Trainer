@@ -19,6 +19,7 @@ from .class_metadata import MetaData
 from .class_network import Network
 from .class_optimizer_and_scheduler import OptimizerAndScheduler
 from .class_save_load import SaveLoadSettings
+from . import checkpoint_skip
 from .class_training import TrainingSettings
 from .common_gui import (
     text_for_list,
@@ -366,6 +367,7 @@ def train_flux2_model(headless: bool, print_only: bool, parameters):
     run_cmd = _find_accelerate_launch(python_cmd)
 
     param_dict, parameters, full_finetune = normalize_image_training_parameters(parameters)
+    checkpoint_skip.validate(param_dict, "flux")
 
     vae_dtype = str(param_dict.get("vae_dtype") or "").strip() or "float32"
     param_dict["vae_dtype"] = vae_dtype
@@ -725,6 +727,7 @@ FLUX2_PARAM_KEYS = [
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -843,6 +846,7 @@ def flux2_lora_tab(headless=False, config: GUIConfig = {}):
         "optimizer_type": "adamw8bit",
         "learning_rate": 1e-4,
         "gradient_checkpointing": True,
+        "gradient_checkpointing_skip_blocks": 0,
         "fused_backward_pass": False,
         "block_swap_optimizer_patch_params": False,
         "save_precision": "bf16",
@@ -1142,7 +1146,7 @@ def flux2_lora_tab(headless=False, config: GUIConfig = {}):
             max_timestep = gr.Number(label="max_timestep", value=config.get("max_timestep", 1000), step=1, interactive=True)
 
     with gr.Accordion("Training", open=False):
-        training = TrainingSettings(headless=headless, config=config)
+        training = TrainingSettings(headless=headless, config=config, checkpoint_skip_backend="flux")
 
     with gr.Accordion("Samples (optional)", open=False):
         with gr.Row():
@@ -1305,6 +1309,7 @@ def flux2_lora_tab(headless=False, config: GUIConfig = {}):
         training.seed,
         training.gradient_checkpointing,
         training.gradient_checkpointing_cpu_offload,
+        training.gradient_checkpointing_skip_blocks,
         training.gradient_accumulation_steps,
         training.full_bf16,
         training.full_fp16,

@@ -58,6 +58,7 @@ block_swap_h2d_only = false
 block_swap_ring_size = 2
 gradient_checkpointing = true
 gradient_checkpointing_cpu_offload = false
+gradient_checkpointing_skip_blocks = 0
 blockwise_checkpointing = false
 blocks_to_checkpoint = -1
 ltx2_low_ram_load = false

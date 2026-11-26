@@ -31,6 +31,7 @@ from typing import Any
 
 import toml
 
+from .. import checkpoint_skip
 from ..class_accelerate_launch import AccelerateLaunch
 from ..common_gui import (
     SaveConfigFileToRun,
@@ -325,6 +326,7 @@ def _common_defaults(model_key: str) -> dict[str, Any]:
         # memory
         "blocks_to_swap": 0,
         "gradient_checkpointing": True,
+        "gradient_checkpointing_skip_blocks": 0,
         "highvram": False,
         "disable_mmap_load_safetensors": False,
         "compile": False,
@@ -881,6 +883,9 @@ def _build_specs(model_key: str) -> list[ParamSpec]:
         step=1,
     )
     add("gradient_checkpointing", "checkbox", "Gradient Checkpointing", "Recompute activations in the backward pass: large VRAM saving for ~20% speed. On except 48-80 GB presets.", "memory", 20)
+    skip_blocks = checkpoint_skip.max_block_count(f"kohya:{model_key}")
+    if skip_blocks:  # partial gradient checkpointing (sd-scripts --gradient_checkpointing_skip_blocks)
+        add(checkpoint_skip.KEY, "slider", checkpoint_skip.LABEL, checkpoint_skip.info_text(f"kohya:{model_key}"), "memory", 21, minimum=0, maximum=skip_blocks, step=1)
     if flux:
         add("cpu_offload_checkpointing", "checkbox", "CPU Offload Checkpointing", "Offload checkpointed activations to RAM. Not together with block swap.", "memory", 25, advanced=True)
         add(
@@ -1091,7 +1096,7 @@ def _spec_map(model_key: str) -> dict[str, ParamSpec]:
 _WHOLE_NUMBER_KEYS = frozenset(
     {
         "dataset_resolution_width", "dataset_resolution_height", "dataset_batch_size", "blocks_to_swap", "num_processes",
-        "num_machines", "main_process_port", "num_cpu_threads_per_process",
+        "num_machines", "main_process_port", "num_cpu_threads_per_process", "gradient_checkpointing_skip_blocks",
     }
 )
 
@@ -2013,7 +2018,7 @@ _RUNTIME_ABSENT_VALUES: dict[str, Any] = {
         for key in (
             "save_every_n_epochs", "save_every_n_steps", "save_last_n_epochs", "save_last_n_steps", "save_last_n_epochs_state",
             "save_last_n_steps_state", "max_train_epochs", "keep_tokens", "caption_dropout_rate", "lr_warmup_steps", "seed",
-            "unet_lr", "network_dropout", "scale_weight_norms", "blocks_to_swap", "compile_cache_size_limit",
+            "unet_lr", "network_dropout", "scale_weight_norms", "blocks_to_swap", "compile_cache_size_limit", "gradient_checkpointing_skip_blocks",
             "sample_every_n_epochs", "sample_every_n_steps", "ip_noise_gamma", "noise_offset", "min_snr_gamma",
             "min_timestep", "ddp_timeout",
         )
@@ -2486,6 +2491,8 @@ def _validated_values(model_key: str, values: dict) -> tuple[dict, str, list[str
         errors.append("CPU Offload Checkpointing cannot be combined with Blocks to Swap; set one of them to off/0.")
     if flux and training_type == LORA and swap > 0 and v.get("block_swap_h2d_only") and not v.get("gradient_checkpointing"):
         errors.append("H2D-only Block Swap needs Gradient Checkpointing (the streamed weights are re-read in the backward pass).")
+    if checkpoint_skip.KEY in v:
+        errors += checkpoint_skip.problems(v, f"kohya:{model_key}", {key: spec.label for key, spec in _spec_map(model_key).items()})
 
     # argument lists: sd-scripts splits every optimizer / scheduler argument at '=' and reads the value with
     # ast.literal_eval, network arguments at the first '=' (the kohya_ss GUI refused malformed ones: validate_args_setting)
@@ -2722,6 +2729,8 @@ def _build_sd_scripts_config(model_key: str, v: dict, training_type: str) -> lis
     # memory and speed
     put("blocks_to_swap", _int(v["blocks_to_swap"]), _int(v["blocks_to_swap"]) > 0)
     put("gradient_checkpointing", True, bool(v["gradient_checkpointing"]))
+    skip_blocks = checkpoint_skip.runtime_value(v.get(checkpoint_skip.KEY))
+    put(checkpoint_skip.KEY, skip_blocks, skip_blocks > 0)
     if flux:
         put("cpu_offload_checkpointing", True, bool(v["cpu_offload_checkpointing"]))
         put("disable_numpy_memmap", True, bool(v["disable_numpy_memmap"]))
@@ -2793,6 +2802,8 @@ def _build_sd_scripts_config(model_key: str, v: dict, training_type: str) -> lis
     # console: plain log lines, without Rich's time / level / file:line columns and line wrapping, so the training
     # status panel reads checkpoint and sample lines exactly
     put("console_log_simple", True)
+    # run control (kohya 0.13.0, train_network.py LoRA scripts): status / loss files and the live monitor's commands
+    put("run_control", True, lora)
 
     # logging (normalised by SaveConfigFileToRun: no empty/root logging_dir, output_dir/logs when on)
     log_with = str(v["log_with"] or "").strip()
@@ -2946,3 +2957,10 @@ KOHYA_HINTS: dict[str, dict[str, list[str]]] = {
         ],
     },
 }
+# partial gradient checkpointing: the shared tip on every model that has the setting, where the list has room (a card
+# shows at most 8 tips: tests/test_kohya_backend.py; the field's own help text says the same)
+for _model_key, _hints in KOHYA_HINTS.items():
+    if checkpoint_skip.max_block_count(f"kohya:{_model_key}"):
+        for _mode in (LORA, FULL):
+            if len(_hints[_mode]) < 8:
+                _hints[_mode] = list(_hints[_mode]) + [checkpoint_skip.TIP]

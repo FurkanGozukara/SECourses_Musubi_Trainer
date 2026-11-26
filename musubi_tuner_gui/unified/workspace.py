@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 import gradio as gr
 
 from ..best_checkpoint.samples import index_samples
+from ..checkpoint_skip import KEY as SKIP_KEY, card_block_count
 from ..custom_logging import setup_logging
 from . import checkpoint_finder as CF
 from . import links as L
@@ -748,6 +749,8 @@ class Workspace:
             props["choices"] = _choices_with(entry.choice_overrides.get(spec.key) or spec.choices or (), ui)
         if item.kind in ("number", "slider"):
             minimum, maximum = (spec.minimum, spec.maximum) if item.kind == "slider" else item.bounds[:2]
+            if spec.key == SKIP_KEY:  # the model card's own block count (FLUX.2 Klein 4B: 25 of the FLUX.2 trainer's 56)
+                maximum = card_block_count(backend_name, entry) or maximum
             if isinstance(ui, (int, float)):
                 if minimum is not None and ui < minimum:
                     minimum = ui
@@ -1801,6 +1804,9 @@ class Workspace:
                 "category": self.category,
                 "entry": entry.key,
                 "gpu_ids": str(values.get("gpu_ids") or ""),
+                # the live monitor's run control reads <output_dir>/<output_name>_run (unified/run_control.py)
+                "output_dir": str(values.get("output_dir") or ""),
+                "output_name": str(values.get("output_name") or ""),
             }
             try:
                 autosave = os.path.join(P.user_presets_root(), entry.key, f"_last_run_{mode}.toml")

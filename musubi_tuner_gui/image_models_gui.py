@@ -40,6 +40,7 @@ from .class_metadata import MetaData
 from .class_network import Network
 from .class_optimizer_and_scheduler import OptimizerAndScheduler
 from .class_save_load import SaveLoadSettings
+from . import checkpoint_skip
 from .class_training import TrainingSettings
 from .common_gui import (
     text_for_list,
@@ -1457,6 +1458,7 @@ TRAINING_KEYS = [
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -1724,6 +1726,7 @@ def architecture_defaults(spec: ImageArchSpec, full_finetune: bool = False) -> d
         "seed": 42,
         "gradient_checkpointing": True,
         "gradient_checkpointing_cpu_offload": False,
+        "gradient_checkpointing_skip_blocks": 0,
         "gradient_accumulation_steps": 1,
         "full_bf16": False,
         "full_fp16": False,
@@ -1909,6 +1912,10 @@ def normalize_parameters(
     if not spec.supports_h2d_block_swap and param_dict.get("block_swap_h2d_only"):
         parameters = _set(param_dict, parameters, "block_swap_h2d_only", False)
     validate_block_swap_options(param_dict, lora_training=not full_finetune)
+    skip_problems = checkpoint_skip.problems(param_dict, spec.key)
+    if validate_paths and skip_problems:  # a run; a save keeps what was set (the unified Save refuses it first)
+        raise ValueError(" ".join(skip_problems))
+    parameters = _set(param_dict, parameters, checkpoint_skip.KEY, checkpoint_skip.runtime_value(param_dict.get(checkpoint_skip.KEY)))
 
     if spec.supports_fp8_scaled and not full_finetune:
         if bool(param_dict.get("fp8_scaled")) and not bool(param_dict.get("fp8_base")):
@@ -2897,7 +2904,7 @@ def image_model_tab(spec_key: str, headless: bool = False, config: GUIConfig | d
 
     # ------------------------------------------------------------------ training
     with panel("Training Settings", "training attention steps epochs gradient checkpointing logging seed ddp", "preset_background"):
-        training = TrainingSettings(headless=headless, config=config, supported_attention=set(spec.supported_attention))
+        training = TrainingSettings(headless=headless, config=config, supported_attention=set(spec.supported_attention), checkpoint_skip_backend=spec.key)
         for key in TRAINING_KEYS:
             if hasattr(training, key):
                 reg(key, getattr(training, key))

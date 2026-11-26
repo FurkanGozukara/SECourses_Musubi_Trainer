@@ -24,6 +24,7 @@ from .class_metadata import MetaData
 from .class_network import Network
 from .class_optimizer_and_scheduler import OptimizerAndScheduler
 from .class_save_load import SaveLoadSettings
+from . import checkpoint_skip
 from .class_training import TrainingSettings
 from .common_gui import (
     text_for_list,
@@ -219,6 +220,7 @@ MODERN_IMAGE_PARAM_KEYS = [
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -466,6 +468,11 @@ def _normalize_modern_parameters(
     param_dict["blocks_to_swap"] = blocks_to_swap
     parameters = _replace_parameter(parameters, "blocks_to_swap", blocks_to_swap)
     validate_block_swap_options(param_dict, lora_training=not full_finetune)
+    skip_problems = checkpoint_skip.problems(param_dict, spec.key)
+    if validate_paths and skip_problems:  # a run; a save keeps what was set (the unified Save refuses it first)
+        raise ValueError(" ".join(skip_problems))
+    param_dict[checkpoint_skip.KEY] = checkpoint_skip.runtime_value(param_dict.get(checkpoint_skip.KEY))
+    parameters = _replace_parameter(parameters, checkpoint_skip.KEY, param_dict[checkpoint_skip.KEY])
 
     for key in (
         "caching_latent_batch_size",
@@ -1396,6 +1403,7 @@ def _architecture_defaults(spec: ModernImageArchitecture) -> dict[str, object]:
         "persistent_data_loader_workers": True,
         "seed": 42,
         "gradient_checkpointing": True,
+        "gradient_checkpointing_skip_blocks": 0,
         "gradient_accumulation_steps": 1,
         "fused_backward_pass": False,
         "block_swap_optimizer_patch_params": False,
@@ -2054,6 +2062,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
             headless=headless,
             config=config,
             supported_attention={"sdpa", "flash_attn", "xformers"},
+            checkpoint_skip_backend=spec.key,
         )
 
     sample_accordion = gr.Accordion(
@@ -2400,6 +2409,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
         training.seed,
         training.gradient_checkpointing,
         training.gradient_checkpointing_cpu_offload,
+        training.gradient_checkpointing_skip_blocks,
         training.gradient_accumulation_steps,
         training.full_bf16,
         training.full_fp16,

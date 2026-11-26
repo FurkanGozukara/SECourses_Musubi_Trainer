@@ -1215,6 +1215,7 @@ def qwen_image_gui_actions(
     seed,
     gradient_checkpointing,
     gradient_checkpointing_cpu_offload,
+    gradient_checkpointing_skip_blocks,
     gradient_accumulation_steps,
     full_bf16,
     full_fp16,
@@ -2018,6 +2019,9 @@ def train_qwen_image_model(headless, print_only, parameters):
         param_dict,
         lora_training=not full_finetune,
     )
+    from .checkpoint_skip import validate as validate_checkpoint_skip
+
+    validate_checkpoint_skip(param_dict, "qwen_image")
 
     # Resolve model version (supports new --model_version flow and migrates legacy edit/edit_plus flags)
     resolved_model_version = normalize_qwen_image_model_version(
@@ -3018,6 +3022,10 @@ class QwenImageTrainingSettings:
                 info="Offload activations to CPU when using gradient checkpointing. Reduces VRAM usage but slows training",
                 value=self.config.get("gradient_checkpointing_cpu_offload", False),
             )
+
+            from .checkpoint_skip import KEY as CHECKPOINT_SKIP_KEY, slider as checkpoint_skip_slider
+
+            self.gradient_checkpointing_skip_blocks = checkpoint_skip_slider("qwen_image", self.config.get(CHECKPOINT_SKIP_KEY, 0))
 
             self.gradient_accumulation_steps = gr.Number(
                 label="Gradient Accumulation Steps",
@@ -4223,6 +4231,7 @@ def qwen_image_lora_tab(
         trainingSettings.seed,
         trainingSettings.gradient_checkpointing,
         trainingSettings.gradient_checkpointing_cpu_offload,
+        trainingSettings.gradient_checkpointing_skip_blocks,
         trainingSettings.gradient_accumulation_steps,
         trainingSettings.full_bf16,
         trainingSettings.full_fp16,
@@ -4508,6 +4517,7 @@ def qwen_image_lora_tab(
             "seed": ("Training Settings", "Seed"),
             "gradient_checkpointing": ("Training Settings", "Gradient Checkpointing"),
             "gradient_checkpointing_cpu_offload": ("Training Settings", "Gradient Checkpointing CPU Offload"),
+            "gradient_checkpointing_skip_blocks": ("Training Settings", "Skip Checkpointing on Last N Blocks"),
             "gradient_accumulation_steps": ("Training Settings", "Gradient Accumulation Steps"),
             "full_bf16": ("Training Settings", "Full BF16 Gradients"),
             "full_fp16": ("Training Settings", "Full FP16 Gradients"),

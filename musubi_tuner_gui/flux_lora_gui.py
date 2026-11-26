@@ -20,6 +20,7 @@ from .class_metadata import MetaData
 from .class_network import Network
 from .class_optimizer_and_scheduler import OptimizerAndScheduler
 from .class_save_load import SaveLoadSettings
+from . import checkpoint_skip
 from .class_training import TrainingSettings
 from .common_gui import (
     text_for_list,
@@ -530,6 +531,7 @@ def train_flux_model(headless: bool, print_only: bool, parameters):
     parameters = [(key, vae_dtype if key == "vae_dtype" else value) for key, value in parameters]
 
     validate_block_swap_options(param_dict, lora_training=not full_finetune)
+    checkpoint_skip.validate(param_dict, "flux")
 
     # Prefer generated dataset config when using folder mode.
     dataset_config_mode = (param_dict.get("dataset_config_mode") or "").strip()
@@ -1001,6 +1003,7 @@ FLUX_PARAM_KEYS = [
     "seed",
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
+    "gradient_checkpointing_skip_blocks",
     "gradient_accumulation_steps",
     "full_bf16",
     "full_fp16",
@@ -1123,6 +1126,7 @@ def flux_lora_tab(headless=False, config: GUIConfig = {}):
         "optimizer_type": "adamw8bit",
         "learning_rate": 1e-4,
         "gradient_checkpointing": True,
+        "gradient_checkpointing_skip_blocks": 0,
         "timestep_sampling": "flux2_shift",
         "weighting_scheme": "none",
         "dataset_config_mode": "Generate from Folder Structure",
@@ -1647,7 +1651,7 @@ def flux_lora_tab(headless=False, config: GUIConfig = {}):
     training_accordion = gr.Accordion("Training Settings", open=False, elem_classes="preset_background")
     accordions.append(training_accordion)
     with training_accordion:
-        training = TrainingSettings(headless=headless, config=config)
+        training = TrainingSettings(headless=headless, config=config, checkpoint_skip_backend="flux")
 
     sample_accordion = gr.Accordion("Sample Generation Settings", open=False, elem_classes="samples_background")
     accordions.append(sample_accordion)
@@ -2058,6 +2062,7 @@ def flux_lora_tab(headless=False, config: GUIConfig = {}):
         training.seed,
         training.gradient_checkpointing,
         training.gradient_checkpointing_cpu_offload,
+        training.gradient_checkpointing_skip_blocks,
         training.gradient_accumulation_steps,
         training.full_bf16,
         training.full_fp16,
@@ -2242,6 +2247,7 @@ def flux_lora_tab(headless=False, config: GUIConfig = {}):
             "seed": ("Training Settings", "Random Seed"),
             "gradient": ("Training Settings", "Gradient Settings"),
             "gradient_checkpointing": ("Training Settings", "Gradient Checkpointing"),
+            "gradient_checkpointing_skip_blocks": ("Training Settings", "Skip Checkpointing on Last N Blocks"),
             "gradient_accumulation": ("Training Settings", "Gradient Accumulation Steps"),
             "full_bf16": ("Training Settings", "Full BF16"),
             "full_fp16": ("Training Settings", "Full FP16"),

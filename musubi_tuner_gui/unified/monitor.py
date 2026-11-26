@@ -15,6 +15,7 @@ import time
 
 import gradio as gr
 
+from . import run_control as RC
 from .dashboard import render_dashboard
 from .downloads import DOWNLOADS
 from .runner import RUNNER
@@ -23,11 +24,12 @@ LOG_LINES = 100
 
 
 def monitor_poll(seen):
-    """Server function called from the browser: ``seen`` = [run version, download version, log version]."""
+    """Server function called from the browser: ``seen`` = [run version, download version, log version, run-control key]."""
     try:
         seen_version, seen_download, seen_log = (list(seen) + [-1, -1, -1])[:3] if isinstance(seen, (list, tuple)) else (-1, -1, -1)
+        seen_rc = str((list(seen) + [None] * 4)[3]) if isinstance(seen, (list, tuple)) else None
     except Exception:
-        seen_version, seen_download, seen_log = -1, -1, -1
+        seen_version, seen_download, seen_log, seen_rc = -1, -1, -1, None
     snapshot = RUNNER.snapshot()
     download_version, download_status, download_text = DOWNLOADS.snapshot()
     active = bool(snapshot["active"])
@@ -40,7 +42,21 @@ def monitor_poll(seen):
     if download_version != seen_download:
         reply["dl"] = download_text if download_status != "idle" else ""
         reply["ds"] = download_status
+    rc_key, rc_html = RC.panel(snapshot)  # run control: a few file stats per poll, the HTML only when it changed
+    reply["rk"] = rc_key
+    if rc_key != seen_rc:
+        reply["rc"] = rc_html
     return reply
+
+
+def run_control_send(args):
+    """Server function of the run-control buttons: ``args`` = [command, run id shown on the page]."""
+    try:
+        command, run_id = (list(args) + [None, None])[:2] if isinstance(args, (list, tuple)) else (None, None)
+        ok, message = RC.send_command(RUNNER.snapshot(), str(command or ""), str(run_id) if run_id else None)
+    except Exception as exc:  # never let a button break the monitor
+        ok, message = False, f"Could not send the command: {exc}"
+    return {"ok": ok, "message": message}
 
 
 def build_monitor(root_id: str) -> gr.HTML:
@@ -48,6 +64,7 @@ def build_monitor(root_id: str) -> gr.HTML:
     initial = (
         '<div class="ud-monitor">'
         f'<div class="mon-dash">{render_dashboard(snapshot)}</div>'
+        f'<div class="mon-rc">{RC.panel(snapshot)[1]}</div>'
         '<div class="mon-log-wrap">'
         '<div class="mon-log-head"><span>📟 Training Status · last 100 log lines</span>'
         '<button type="button" class="mon-copy" title="Copy the log">📋 Copy</button></div>'
@@ -57,7 +74,7 @@ def build_monitor(root_id: str) -> gr.HTML:
     return gr.HTML(
         initial,
         js_on_load=MONITOR_JS.replace("__ROOT__", root_id),
-        server_functions=[monitor_poll],
+        server_functions=[monitor_poll, run_control_send],
         elem_classes=["ws-monitor"],
     )
 
@@ -67,6 +84,49 @@ const root = document.getElementById('__ROOT__');
 const dash = element.querySelector('.mon-dash');
 const log = element.querySelector('.mon-log');
 const copy = element.querySelector('.mon-copy');
+// run control (unified/run_control.py): the panel is replaced when its HTML changes; the last answer and an open
+// "click again to stop" question are kept across replacements
+const rcBox = element.querySelector('.mon-rc');
+let rcKey = null, rcMessage = '', rcMessageAt = 0, rcConfirmUntil = 0;
+const rcDecorate = () => {
+  if (!rcBox) return;
+  const message = rcBox.querySelector('.ud-rc-msg');
+  const text = Date.now() - rcMessageAt < 12000 ? rcMessage : '';
+  if (message && message.textContent !== text) message.textContent = text;
+  const stop = rcBox.querySelector('.ud-rc-btn[data-rc="stop"]');
+  if (stop) {
+    if (!stop.dataset.label) stop.dataset.label = stop.textContent;
+    const asking = Date.now() < rcConfirmUntil;
+    const label = asking ? '⏹️ Click again: save and stop' : stop.dataset.label;
+    if (stop.textContent !== label) stop.textContent = label;
+    stop.classList.toggle('ud-rc-confirm', asking);
+  }
+};
+if (rcBox) rcBox.addEventListener('click', async (event) => {
+  const button = event.target.closest('.ud-rc-btn');
+  if (!button || button.disabled) return;
+  const command = button.dataset.rc;
+  if (command === 'stop' && Date.now() >= rcConfirmUntil) {  // a graceful stop asks once more
+    rcConfirmUntil = Date.now() + 5000;
+    rcDecorate();
+    setTimeout(rcDecorate, 5100);
+    return;
+  }
+  rcConfirmUntil = 0;
+  const panel = button.closest('.ud-rc');
+  button.disabled = true;
+  try {
+    const reply = await server.run_control_send([command, panel ? panel.dataset.run : null]);
+    rcMessage = (reply && reply.message) || '';
+  } catch (error) {
+    rcMessage = '⚠️ The command could not be sent';
+  }
+  rcMessageAt = Date.now();
+  rcDecorate();
+  setTimeout(rcDecorate, 12100);
+  tick(true);
+  setTimeout(() => tick(true), 1500);
+});
 let version = -1, logVersion = -1, downloadVersion = -1, inflight = false, inflightAt = 0, request = 0, ticks = 0, offset = 0;
 let lines = '', progress = '';  // committed log lines + the live progress-bar line, shown together
 // The download log box sits in the Model Files section, which is not on the page while collapsed:
@@ -124,7 +184,7 @@ const tick = async (force) => {
   try {
     // every 15 s the dashboard is re-rendered anyway (stall warning, server-side "… ago" texts)
     const refresh = force || ++ticks % 15 === 0;
-    const reply = await server.monitor_poll([refresh ? -1 : version, downloadVersion, logVersion]);
+    const reply = await server.monitor_poll([refresh ? -1 : version, downloadVersion, logVersion, rcKey]);
     if (reply && id === request) {  // a late reply of an abandoned request is older than the current state
       if (typeof reply.now === 'number') offset = reply.now - Date.now() / 1000;
       if (reply.dash !== undefined) { morph(dash, reply.dash); clock(); }
@@ -139,6 +199,11 @@ const tick = async (force) => {
         }
       }
       version = reply.v;
+      if (rcBox && reply.rc !== undefined) {
+        morph(rcBox, reply.rc);  // in place: the buttons stay the same nodes while the step / answers change
+        rcDecorate();
+      }
+      if (reply.rk !== undefined) rcKey = reply.rk;
       if (root) {
         root.setAttribute('data-running', reply.active ? '1' : '0');
         // a stop question left open when the run ended must not greet the next run
