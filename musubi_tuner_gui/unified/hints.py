@@ -36,7 +36,7 @@ MODEL_HINTS: dict[str, dict] = {
             "Samples come from the model being trained; a Turbo fine-tune samples with a fixed shift, so use CFG off and few steps.",
         ],
         "vram": {
-            "lora": "ConvRot INT8 LoRA at 1024 px, rank 128: 23 GB peak without block swap (32 GB), 22.3 GB with block swap 3 and 14.2 GB with block swap 23, both H2D-only (24 / 16 GB); 12-8 GB lower rank or resolution, down to 6.1 GB.",
+            "lora": "ConvRot INT8 LoRA at 1024 px, rank 128: 28.7 GB peak without block swap, with Skip Checkpointing on the last 4 blocks (32 GB), 22.3 GB with block swap 3 and 14.2 GB with block swap 23, both H2D-only (24 / 16 GB); 12-8 GB lower rank or resolution, down to 6.1 GB.",
             "full": "Fine-tuning at 1024 px: 30.1 GB with block swap 5 (32 GB), 22.1 GB with block swap 15 (24 GB), 14 GB with block swap 25 (16 GB); 12 GB trains 512 px (10.4 GB); no preset fits 10 GB or less.",
         },
         "dataset": "1024x1024 images in Kohya folders such as 1_ohwx, each with a same-name .txt caption.",
