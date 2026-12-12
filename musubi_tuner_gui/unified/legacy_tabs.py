@@ -100,6 +100,18 @@ LEGACY_BACKENDS: dict[str, LegacyBackend] = {
             defaults_tab="ideogram4",
         ),
         LegacyBackend(
+            "ideogram46",
+            "Ideogram 4.6",
+            "musubi_tuner_gui.modern_image_lora_gui",
+            "modern_image_gui_actions",
+            "train_modern_image_model",
+            "musubi_tuner_gui.ideogram46_lora_gui",
+            "ideogram46_lora_tab",
+            spec_key="ideogram46",
+            executor_style="dict",
+            defaults_tab="ideogram46",
+        ),
+        LegacyBackend(
             "ernie_image",
             "ERNIE-Image",
             "musubi_tuner_gui.image_models_gui",

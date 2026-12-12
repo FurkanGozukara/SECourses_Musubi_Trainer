@@ -472,3 +472,45 @@ The skip turns checkpointing off for the last blocks only, so a run with activat
 ### Regression check
 
 `musubi-tuner/tests/test_partial_checkpointing_image_a.py::test_activation_cpu_offloading_with_skipped_blocks`, `musubi-tuner/tests/test_partial_checkpointing_image_b.py::test_*_partial_checkpointing_with_activation_offload_on_cpu`, `musubi-tuner/tests/test_partial_checkpointing_video.py::test_ltx_model_refuses_its_own_partial_layouts_and_offloads`, and `sd-scripts/tests/test_gradient_checkpointing_skip_blocks.py` (FLUX.1 with `--cpu_offload_checkpointing`).
+
+## Guardrail 30: Rotary frequency tables stay float32 through model casts
+
+### Rule
+
+- A model whose rotary positions reach large values (Ideogram 4 / 4.6 image positions start at 65536) computes its angles from a float32 frequency table that no `model.to(dtype)` can reach: keep a float32 copy outside the module's tensors (`Ideogram4MRoPE._inv_freq_fp32`, cached per device) and compute the angles with autocast off. A non-persistent `inv_freq` buffer is cast with the model; `.float()` on it afterwards does not bring back the lost digits.
+
+### Why this exists
+
+The plain-weights loader ends with `model.to(device=device, dtype=dtype)`, which cast `inv_freq` to bf16 (up to 0.37% off per frequency). Relative angles between text (positions from 0) and image tokens (from 65536) were then off by up to 59 radians, 17 of the 64 frequencies by more than one radian, in training and in samples; every shipped Ideogram 4 preset loads plain BF16 weights. The official pipeline restores the float32 table after its cast. Found while adding Ideogram 4.6 (2026-12-12).
+
+### Regression check
+
+`musubi-tuner/tests/test_ideogram46.py::test_rotary_table_stays_float32_after_a_bf16_cast`.
+
+## Guardrail 31: Edit text caches record the prompt template they were encoded with
+
+### Rule
+
+- When an edit model encodes its captions with a different chat template than text-to-image (Ideogram 4.6 edit prompts end after `<|im_end|>\n`, without `<|im_start|>assistant\n`), the text-encoder cache records which template it holds (`IDEOGRAM46_EDIT_PROMPT_KEY`), caching re-encodes a cache whose template does not match its dataset (`cache_has_edit_prompt` / `cache_is_current`), and training refuses a batch whose references and template disagree (`reference_tokens_from_batch`).
+
+### Why this exists
+
+Both templates give caches of the same names and shapes, so a text cache made for text-to-image training was silently reused when the same folder was trained with references (and the other way round), training the edit model on prompts it never sees in inference. Found while adding Ideogram 4.6 Edit (2026-12-12).
+
+### Regression check
+
+`musubi-tuner/tests/test_ideogram46_edit.py` (text cache marker written and dropped, caching chooses the template per dataset, template mismatch refused).
+
+## Guardrail 32: A trainable ring finishes the last replayed block when the backward stops early
+
+### Rule
+
+- `TrainableBlockRingOffloader` runs each streamed block's fused update during the backward and writes it back to the CPU master only when the next lower block is waited for. A backward that stops above ring rank 0 (frozen leading blocks with inputs that need no gradient, a future freeze option, a loss on part of the model) has no such wait: the next forward, a commit, an offload or a mode switch finishes the pending rank (`finish_truncated_backward`, AkaneTendo25 2da105ea / e96f88c2), and a slot that still holds it is fenced and written back before reuse.
+
+### Why this exists
+
+The ring's phase detection only finished rank 0, so a backward ending at rank r lost rank r's update every step and later blocks trained on its stale weights (on an RTX A6000, three steps: 224 tensors off from resident training). The shipped Kandinsky 6, MOSS-Image, FIBO 2.0 and Anima fine-tunes cannot stop early (the ring needs gradient checkpointing, and those trainers make the DiT inputs require gradients), so no shipped run was affected. Ported 2026-12-12.
+
+### Regression check
+
+`musubi-tuner/tests/test_trainable_ring_truncated_backward.py` (the ring's own wait sequence for backwards ending at ranks 1-5, and the real Kandinsky 6 path against resident training).

@@ -1,4 +1,4 @@
-# SECourses Musubi Trainer V39.4 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
+# SECourses Musubi Trainer V40 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
 
 **One app. Sixteen tabs. State-of-the-art open image and video training, including joint audio — Full Fine-Tuning / DreamBooth for supported image families and LoRA across image and video families — with 1-click installers, researched ready-to-use presets, and speed the stock trainer simply cannot reach.**
 
@@ -9,6 +9,18 @@
   - Wan 2.2 training tutorial : https://youtu.be/ocEkhAsPOs4
   - SwarmUI (for inference of your trained models) : https://www.patreon.com/posts/114517862
   - ComfyUI : https://www.patreon.com/posts/105023709
+
+---
+
+## 13 December 2026 Version 40.0 Update
+
+- **🎨 Ideogram 4.6 and Ideogram 4.6 Edit (new models)** — DoRA / LoRA and full fine-tuning on Ideogram 4.6 dev, for text-to-image or for editing with reference images (each target's references in a `control_images` sub-folder, fed the way Ideogram's 4.6 edit pipeline feeds them). LoRA trains on the BF16 DiT quantized to ConvRot INT8 while loading, with ostris' Ideogram 4.6 training adapter merged in; training samples leave the adapter out and use Ideogram's 12-step sampler without CFG, so they show your LoRA on the plain model. The trained DoRA loads in ComfyUI with every key, and a fine-tune saves the released file layout. Downloader entry `ideogram46` (about 29.7 GB).
+- **📊 Measured presets for every GPU tier** (RTX A6000, DoRA rank 128, AdaFactor LR 1e-4, 1024 px; speeds measured one preset at a time): LoRA 19.5 GB without block swap on 24 / 32 GB (5.4 s/step) down to 4.1 GB at 512 px on 6 GB; Edit LoRA 22.4 GB on 32 GB (6.6 s/step) down to 6.1 GB on 8 GB; fine-tuning (BF16, LR 1e-5) 30.1 GB on 32 GB (6.3 s/step) down to 10 GB at 768 px on 12 GB. New folders `Ideogram_4_6_Training_Configs` and `Ideogram_4_6_Edit_Training_Configs`.
+- **🧪 Why the training adapter stays on** — the same 120-epoch DoRA training with and without it, judged blind on seven prompts: with the adapter every prompt kept its scene and won at epoch 120; without it the images drifted to the training photos' framing and broke by epoch 120 (doubled faces, warped hands).
+- **🐛 Ideogram 4: rotary position frequencies stay in full precision** — loading the DiT in BF16 also rounded its rotary position table, so the angles between text and image tokens were off by up to 59 radians in training and training samples. New Ideogram 4 trainings use the exact table.
+- **⚡ Faster start for ConvRot INT8 training** — the INT8 kernels now tune once per size group instead of for every caption length: the first pass over 40 caption lengths took 34 s instead of 362 s, with the same training speed.
+- **🐛 Fixed:** validation loss no longer drops captions; Ideogram 4 / 4.6 and HiDream-O1 with uniform_shift or krea2_shift timesteps trained one thousandth of a step off; training on top of a LoRA with another alpha uses the loaded alpha; the Model Quantizer no longer quantizes excluded layers that also match a custom-layer rule; Krea 2 LoHa / LoKr detection and text-fusion names in `convert_lora.py`; a trainable block-swap ring backward that stopped early lost one block's update (no shipped preset could trigger it).
+- **⬆️ Pillow 13.**
 
 ---
 
@@ -242,7 +254,7 @@ Everything in this post ships as one zip file. Extract it and you get the 1-clic
 
 ![Zip file contents — installers, downloader and preset folders](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/OnFcR-bKDOwKK1Vrjyp-U.png)
 
-**Measured GPU-tier presets for every model family (new in V35)** — one folder per model inside `Training_Presets` (`FLUX_2_Training_Configs`, `FLUX_Klein_9B_Training_Configs`, `FLUX_Klein_4B_Training_Configs`, `Z_Image_Base_Training_Configs`, `Z_Image_Turbo_Training_Configs`, `Krea_2_Training_Configs`, `Ideogram_4_Training_Configs`, `Wan_21_Training_Configs`, `LTX_2.3_Training_Configs`, `LTX_2.5_Training_Configs` (new in V38), `MiniMax_H3_Training_Configs`, `Qwen_Image_2.1_Training_Configs`, `ERNIE_Image_Training_Configs`, `Mage_Flow_Training_Configs`, `Mage_Flow_Edit_Training_Configs`, `HiDream_O1_Training_Configs`, `Kandinsky_6_Training_Configs`, `FLUX_3_Klein_Training_Configs`), each with `LoRA_Training` and, where supported, `Fine_Tuning_Training` presets for 6 / 8 / 10 / 12 / 16 / 24 / 32 GB GPUs (a tier ships only when a configuration really fits it). Every preset was measured on a real GPU and keeps at least 1.5 GB of VRAM free during training and caching; the tier and measured peak are in the file name and each folder's README lists peaks, speeds and settings. In the app, the ⚡ preset picker pre-selects the right one for your GPU. The previous single demo folder (shown below for V34) was replaced by these folders:
+**Measured GPU-tier presets for every model family (new in V35)** — one folder per model inside `Training_Presets` (`FLUX_2_Training_Configs`, `FLUX_Klein_9B_Training_Configs`, `FLUX_Klein_4B_Training_Configs`, `Z_Image_Base_Training_Configs`, `Z_Image_Turbo_Training_Configs`, `Krea_2_Training_Configs`, `Ideogram_4_Training_Configs`, `Ideogram_4_6_Training_Configs` and `Ideogram_4_6_Edit_Training_Configs` (new in V40), `Wan_21_Training_Configs`, `LTX_2.3_Training_Configs`, `LTX_2.5_Training_Configs` (new in V38), `MiniMax_H3_Training_Configs`, `Qwen_Image_2.1_Training_Configs`, `ERNIE_Image_Training_Configs`, `Mage_Flow_Training_Configs`, `Mage_Flow_Edit_Training_Configs`, `HiDream_O1_Training_Configs`, `Kandinsky_6_Training_Configs`, `FLUX_3_Klein_Training_Configs`), each with `LoRA_Training` and, where supported, `Fine_Tuning_Training` presets for 6 / 8 / 10 / 12 / 16 / 24 / 32 GB GPUs (a tier ships only when a configuration really fits it). Every preset was measured on a real GPU and keeps at least 1.5 GB of VRAM free during training and caching; the tier and measured peak are in the file name and each folder's README lists peaks, speeds and settings. In the app, the ⚡ preset picker pre-selects the right one for your GPU. The previous single demo folder (shown below for V34) was replaced by these folders:
 
 ![V34 demo training config presets, including MiniMax H3](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/LVtXuIFGJWQAF998Vd-3d.png)
 

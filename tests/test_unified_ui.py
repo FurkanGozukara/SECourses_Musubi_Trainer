@@ -774,3 +774,15 @@ def test_best_checkpoint_finder_settings_follow_your_presets_and_reach_the_run(t
     edit_values = {**image.backend_of(edit).defaults(LORA), **edit.fixed, "output_dir": str(tmp_path / "out"), "output_name": "e", "save_every_n_epochs": 5}
     _run, edit_after, edit_note = image.finder_run(edit, edit_values, mine)
     assert edit_after is None and "control images" in edit_note
+
+
+def test_a_missing_folder_inside_this_install_is_not_foreign():
+    """On a fresh install the default output folder does not exist before the first training: it is this PC's own
+    path, not a preset author's (the server's fresh install of 2026-12-12 replaced the Wan preset's author path with
+    the default and then called the default foreign)."""
+    from musubi_tuner_gui.unified.schema import ROOT_DIR
+    from musubi_tuner_gui.unified.workspace import _foreign_path
+
+    assert not _foreign_path(os.path.join(ROOT_DIR, "Training_Outputs_Not_Created_Yet_12345"))
+    assert _foreign_path("/home/someone-else/SECourses_Musubi_Trainer_v35/Training_Outputs_Wan")
+    assert not _foreign_path("../Training_Outputs_Wan")  # relative: never foreign

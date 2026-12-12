@@ -4,6 +4,39 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V40 — 13 December 2026 — 🎨 Ideogram 4.6 (LoRA, Edit, Fine-Tuning), faster INT8 start, Ideogram 4 position fix",
+        """
+**🎨 New model: Ideogram 4.6 dev — LoRA, editing LoRA and full fine-tuning, with measured presets for every GPU tier.**
+
+- Two new cards in 🖼️ Image Models: **Ideogram 4.6** (LoRA / Fine-Tuning) and **Ideogram 4.6 Edit** (the model learns an edit from each target image and its reference images in a `control_images` sub-folder, fed the way Ideogram's 4.6 edit pipeline feeds them).
+- Downloader bundle **Ideogram 4.6 Training Models** (about 29.7 GB): the BF16 DiT, the Ideogram 4 text encoder and VAE, and ostris' Ideogram 4.6 training adapter.
+- LoRA trains on the BF16 DiT quantized to ConvRot INT8 while loading, with ostris' training adapter merged in; training samples leave the adapter out and use Ideogram's 12-step sampler without CFG, so they show your LoRA on the plain model. Timesteps follow Ideogram's own LoRA recipe.
+- Why the adapter stays on: a 120-epoch DoRA study at LR 1e-4, the same training with and without it, judged blind on seven prompts: with the adapter every prompt kept its scene to the end and won at epoch 120; without it the images drifted to the training photos' framing and broke by epoch 120 (doubled faces, warped hands).
+- Presets measured on an RTX A6000 (DoRA rank 128, AdaFactor LR 1e-4, 1024 px):
+  - **LoRA:** 19.5 GB without block swap on 24 / 32 GB (5.4 s/step), 14.2 GB on 16 GB (7.8 s/step), 10.2 GB on 12 GB, down to 4.1 GB at 512 px on 6 GB.
+  - **Edit LoRA** (one reference per target): 22.4 GB without block swap on 32 GB (6.6 s/step), 21.5 GB on 24 GB (6.5 s/step), 14.3 GB on 16 GB, down to 6.1 GB at 512 px on 8 GB.
+  - **Fine-tuning** (BF16, fused AdaFactor at LR 1e-5): 30.1 GB without block swap on 32 GB (6.3 s/step), 22.2 GB on 24 GB (11.8 s/step), 14.3 GB on 16 GB, 10 GB at 768 px on 12 GB.
+- Speeds were measured one preset at a time; every preset's description gives its own.
+- Checked: a trained DoRA loads in ComfyUI with every key, a fine-tune saves the released file layout, Edit training samples render with their reference images, and the Model Merger handles Ideogram 4.6.
+
+**🐛 Ideogram 4: rotary position frequencies stay in full precision.** The Ideogram 4 presets load the DiT in BF16, and that cast also rounded the model's rotary position table: the angles between text and image tokens were off by up to 59 radians, in training and in training samples. The table now stays in float32 through every cast.
+
+**⚡ Faster start for ConvRot INT8 training.** The INT8 kernels used to tune themselves again for every new caption length; they now tune once per size group: the first pass over 40 caption lengths took 34 s instead of 362 s on an RTX A6000, with the same training speed (every ConvRot INT8 training except LTX, which has its own INT8 path).
+
+**🐛 Fixes**
+
+- **Validation loss** no longer drops captions (FLUX.1 / SDXL validation datasets and MOSS-Image), so validation losses compare between runs.
+- **Ideogram 4 / 4.6 and HiDream-O1** with Timestep Sampling uniform_shift or krea2_shift trained one thousandth of a step away from the noise they were given; fixed.
+- **Training on top of a LoRA with another alpha** (Network Weights) now uses the loaded file's alpha for its scale.
+- **Model quantizer:** layers you exclude are no longer quantized when they also match a custom-layer rule.
+- **Krea 2 (command-line tools):** LoHa / LoKr files are recognised, and `convert_lora.py` keeps the text-fusion layer names.
+- **Run control** lists a sampling's images in order on Linux.
+- **Trainable block-swap ring:** a backward pass that stopped before the first streamed block lost that block's update; no shipped preset could trigger it.
+
+**⬆️ Pillow 13** (Gradio 6.32 allows it).
+""",
+    ),
+    (
         "V39.4 — 26 November 2026 — ⚡ Skip-Checkpointing Presets, 🎛️ Run Control, 📈 LoRA Post-Hoc EMA",
         """
 **⚡ New setting for every model: Skip Checkpointing on Last N Blocks — spare VRAM becomes faster training, and the presets use it.**

@@ -14,6 +14,7 @@ TAB_DEFAULT_FILES = {
     "flux": "flux_defaults.toml",
     "zimage": "zimage_defaults.toml",
     "ideogram4": "ideogram4_defaults.toml",
+    "ideogram46": "ideogram46_defaults.toml",
     "krea2": "krea2_defaults.toml",
     "ltx2": "ltx2_defaults.toml",
     "minimax_h3": "minimax_h3_defaults.toml",

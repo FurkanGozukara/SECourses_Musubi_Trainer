@@ -36,6 +36,7 @@ BLOCK_COUNTS: dict[str, int | dict[str, int]] = {
     "zimage": 34,  # zimage_model.py: 2 noise refiner + 2 context refiner + 30 layers
     "krea2": 28,  # krea2_mmdit.py: 28 single-stream blocks
     "ideogram4": 34,  # ideogram4_model.py: num_layers 34
+    "ideogram46": 34,  # Ideogram 4.6 dev: the Ideogram 4 DiT (34 layers) with a reference-image input
     "ernie_image": 36,  # ernie_image_model.py: num_layers 36
     "mage_flow": 12,  # mage_flow/utils.py: depth 12
     "flux3_klein": 43,  # flux3_model.py: 5 early blocks each for image, image_cond and text, then 28 joint blocks (gc-image-a)
@@ -57,7 +58,7 @@ VARIANT_NAMES = {
     "kandinsky6": {"lite": "Kandinsky 6 Lite", "pro": "Kandinsky 6 Pro"},
 }
 MODEL_NAMES = {
-    "qwen_image": "Qwen Image", "qwen_image_21": "Qwen-Image 2.1", "zimage": "Z-Image", "krea2": "Krea 2", "ideogram4": "Ideogram 4",
+    "qwen_image": "Qwen Image", "qwen_image_21": "Qwen-Image 2.1", "zimage": "Z-Image", "krea2": "Krea 2", "ideogram4": "Ideogram 4", "ideogram46": "Ideogram 4.6",
     "ernie_image": "ERNIE-Image", "mage_flow": "Mage-Flow", "flux3_klein": "FLUX.3 Klein", "moss_image": "MOSS-Image",
     "fibo2": "FIBO 2.0", "hidream_o1": "HiDream-O1", "kandinsky6": "Kandinsky 6", "ltx2": "LTX", "minimax_h3": "MiniMax H3",
     "kohya:flux1_dev": "FLUX.1", "kohya:sdxl": "SDXL",

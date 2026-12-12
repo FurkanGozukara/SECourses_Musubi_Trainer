@@ -303,7 +303,19 @@ NETWORK_MODULE_BACKENDS = {
 }
 
 
+def _is_ideogram46_data(data: dict) -> bool:
+    """An Ideogram preset made for 4.6 (the two cards share the LoRA network and every setting name)."""
+    dit = os.path.basename(str(data.get("dit") or "")).lower()
+    return (
+        bool(re.search(r"ideogram.?4.?6", dit))
+        or str(data.get("sampler_preset") or "").upper().startswith("V4_6")
+        or str(data.get("timestep_sampling") or "") == "ideogram46_shift"
+    )
+
+
 def _entry_for_backend(backend: str, data: dict) -> str | None:
+    if backend == "ideogram46":
+        return "ideogram46_edit" if bool(data.get("use_control_images")) else "ideogram46"
     if backend == "flux":
         family = str(data.get("model_family") or "")
         version = str(data.get("model_version") or "").lower()
@@ -403,6 +415,8 @@ def identify_preset(path: str, data: dict | None = None) -> PresetIdentity:
     if backend is None:
         module = str(data.get("network_module") or "").strip()
         backend = NETWORK_MODULE_BACKENDS.get(module)
+        if backend == "ideogram4" and _is_ideogram46_data(data):
+            backend = "ideogram46"  # one LoRA network for both versions
     if backend is None:
         keys = {key for key in data if not key.startswith("preset_")}
         sets = _backend_key_sets()
@@ -450,6 +464,8 @@ _NAME_HINTS = (
     (r"z.?image.?turbo", "zimage_turbo"),
     (r"z.?image", "zimage_base"),
     (r"krea", "krea2"),
+    (r"ideogram.?4.?6.?edit", "ideogram46_edit"),
+    (r"ideogram.?4.?6", "ideogram46"),
     (r"ideogram", "ideogram4"),
     (r"hidream", "hidream_o1"),
     (r"ernie", "ernie_image"),

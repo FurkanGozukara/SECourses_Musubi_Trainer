@@ -249,7 +249,7 @@ def _swap_maximum(entry_key: str, mode: str) -> int:
 
         tasks = [value for _label, value in entry.choice_overrides["task"]]
         return max(wan_max_blocks_to_swap(task) for task in tasks)  # the tab refuses more: two blocks stay on the GPU
-    if name in ("krea2", "ideogram4"):
+    if name in ("krea2", "ideogram4", "ideogram46"):
         from musubi_tuner_gui import modern_image_lora_gui as modern
 
         architecture = modern.get_architecture(name)

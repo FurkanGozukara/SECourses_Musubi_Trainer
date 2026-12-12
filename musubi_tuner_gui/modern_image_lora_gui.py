@@ -83,7 +83,23 @@ class ModernImageArchitecture:
 
     @property
     def is_ideogram(self) -> bool:
-        return self.key == "ideogram4"
+        """Ideogram 4 and Ideogram 4.6 (one trainer: the DiT file says which)."""
+        return self.key in ("ideogram4", "ideogram46")
+
+    @property
+    def is_ideogram46(self) -> bool:
+        """Ideogram 4.6 dev: one CFG-free DiT, shipped in BF16 and quantized while loading for LoRA."""
+        return self.key == "ideogram46"
+
+    @property
+    def quantizes_on_load(self) -> bool:
+        """LoRA can quantize the BF16 DiT while loading (scaled FP8 or ConvRot INT8)."""
+        return self.key in ("krea2", "ideogram46")
+
+    @property
+    def takes_reference_images(self) -> bool:
+        """Edit training with reference images: Krea 2 Edit and Ideogram 4.6 Edit (Ideogram 4 has no reference input)."""
+        return self.is_krea or self.is_ideogram46
 
     @property
     def is_krea(self) -> bool:
@@ -108,6 +124,24 @@ ARCHITECTURES = {
             "vae": "flux2-vae.safetensors",
             "text_encoder": "qwen3vl_8b_fp8_scaled.safetensors",
             "unconditional_dit": "ideogram4_unconditional_fp8_scaled.safetensors",
+        },
+    ),
+    "ideogram46": ModernImageArchitecture(
+        key="ideogram46",
+        display_name="Ideogram 4.6",
+        slug="ideogram46",
+        network_module="networks.lora_ideogram4",
+        train_script="ideogram4_train_network.py",
+        full_train_script="ideogram4_train.py",
+        latent_cache_script="ideogram4_cache_latents.py",
+        text_cache_script="ideogram4_cache_text_encoder_outputs.py",
+        max_blocks_to_swap=33,
+        model_folder="Training_Models_Ideogram_4_6",
+        preset_folders=("Ideogram_4_6_Training_Configs",),
+        model_filenames={
+            "dit": "ideogram_4.6_bf16.safetensors",
+            "vae": "flux2-vae.safetensors",
+            "text_encoder": "qwen3vl_8b_fp8_scaled.safetensors",
         },
     ),
     "krea2": ModernImageArchitecture(
@@ -485,19 +519,55 @@ def _normalize_modern_parameters(
             raise ValueError(f"{key} must be at least 1.")
 
     if spec.is_ideogram:
-        if validate_paths:  # a run (not a save): reference images and Turbo training adapters are Krea 2 features
-            for key, value in (("use_control_images", False), ("training_adapter_path", "")):
+        if validate_paths:  # a run (not a save): reference images and training adapters are Krea 2 / Ideogram 4.6 features
+            cleared = () if spec.is_ideogram46 else (("use_control_images", False), ("training_adapter_path", ""))
+            for key, value in cleared:
                 param_dict[key] = value
                 parameters = _replace_parameter(parameters, key, value)
         if str(param_dict.get("weighting_scheme") or "none") != "none":
-            raise ValueError("Ideogram 4 supports weighting_scheme='none' only.")
-        param_dict["fp8_base"] = False
-        param_dict["fp8_scaled"] = False
-        parameters = _replace_parameter(_replace_parameter(parameters, "fp8_base", False), "fp8_scaled", False)
-        # ConvRot int8 is a Krea 2-only base-weight quantization (musubi PR #1008).
-        param_dict["convrot_int8"] = False
-        param_dict["convrot_int8_bwd"] = "bf16"
-        parameters = _replace_parameter(_replace_parameter(parameters, "convrot_int8", False), "convrot_int8_bwd", "bf16")
+            raise ValueError(f"{spec.display_name} supports weighting_scheme='none' only.")
+        if spec.is_ideogram46 and bool(param_dict.get("use_control_images")) and int(param_dict.get("dataset_batch_size") or 1) > 1:
+            # each reference keeps its own framing: references of different shapes cannot share a batch
+            raise ValueError(
+                "Ideogram 4.6 Edit keeps each reference image's own framing, so references of different shapes cannot share a "
+                "batch: set the dataset batch size to 1 and raise Gradient Accumulation Steps instead."
+            )
+        if spec.is_ideogram46 and not full_finetune:
+            # the BF16 DiT is quantized while loading: scaled FP8 (FP8 Base + Scaled FP8) or ConvRot INT8, or neither
+            fp8_on = bool(param_dict.get("fp8_base")) or bool(param_dict.get("fp8_scaled"))
+            convrot_int8 = bool(param_dict.get("convrot_int8"))
+            if bool(param_dict.get("fp8_base")) != bool(param_dict.get("fp8_scaled")):
+                raise ValueError("Ideogram 4.6 needs FP8 Base and Scaled FP8 enabled together (scaled FP8 only).")
+            if convrot_int8 and fp8_on:
+                raise ValueError("ConvRot INT8 cannot be combined with FP8 Base / Scaled FP8: choose one base quantization.")
+            convrot_int8_bwd = str(param_dict.get("convrot_int8_bwd") or "bf16").strip().lower()
+            if convrot_int8_bwd not in {"bf16", "int8"}:
+                raise ValueError("ConvRot INT8 backward mode must be 'bf16' or 'int8'.")
+            if not convrot_int8:
+                convrot_int8_bwd = "bf16"
+            param_dict["convrot_int8"] = convrot_int8
+            param_dict["convrot_int8_bwd"] = convrot_int8_bwd
+            parameters = _replace_parameter(
+                _replace_parameter(parameters, "convrot_int8", convrot_int8), "convrot_int8_bwd", convrot_int8_bwd
+            )
+        else:
+            # Ideogram 4 ships pre-quantized (FP8 / NF4 files); fine-tuning trains the BF16 weights themselves
+            param_dict["fp8_base"] = False
+            param_dict["fp8_scaled"] = False
+            parameters = _replace_parameter(_replace_parameter(parameters, "fp8_base", False), "fp8_scaled", False)
+            param_dict["convrot_int8"] = False
+            param_dict["convrot_int8_bwd"] = "bf16"
+            parameters = _replace_parameter(_replace_parameter(parameters, "convrot_int8", False), "convrot_int8_bwd", "bf16")
+        if spec.is_ideogram46:
+            # one CFG-free DiT: no unconditional model, the 12-step preset
+            for key, value in (("unconditional_dit", ""), ("use_unconditional_dit_for_lora_sampling", False)):
+                param_dict[key] = value
+                parameters = _replace_parameter(parameters, key, value)
+            if str(param_dict.get("sampler_preset") or "") not in IDEOGRAM46_SAMPLER_PRESETS:
+                param_dict["sampler_preset"] = IDEOGRAM46_SAMPLER_PRESETS[0]
+                parameters = _replace_parameter(parameters, "sampler_preset", IDEOGRAM46_SAMPLER_PRESETS[0])
+        elif str(param_dict.get("sampler_preset") or "V4_DEFAULT_20") in IDEOGRAM46_SAMPLER_PRESETS:
+            raise ValueError("V4_6_TURBO_12 is Ideogram 4.6's CFG-free sampler; Ideogram 4 needs a V4 preset.")
         if param_dict.get("warn_on_caption_issues") and not param_dict.get("validate_caption_structure"):
             param_dict["warn_on_caption_issues"] = False
             parameters = _replace_parameter(parameters, "warn_on_caption_issues", False)
@@ -589,15 +659,17 @@ def _normalize_modern_parameters(
     base_weights = _coerce_cli_list(param_dict.get("base_weights"))
     base_weight_multipliers = _coerce_float_list(param_dict.get("base_weights_multiplier"))
     # only for a run: a saved preset keeps the adapter in its own field (folded there, a later switch to Raw would keep it)
-    adapter = strip_path_text(param_dict.get("training_adapter_path")) if spec.is_krea and validate_paths else ""
+    takes_adapter = spec.is_krea or spec.is_ideogram46
+    adapter = strip_path_text(param_dict.get("training_adapter_path")) if takes_adapter and validate_paths else ""
     if adapter and not full_finetune:
-        # the Turbo training adapter: merged for training (the last base weights, strength 1), left out of the training
-        # samples (base_weights_sample_multiplier 0), as ai-toolkit samples Krea 2 Turbo and ComfyUI runs the LoRA on it
-        if str(param_dict.get("dit_variant") or "raw") != "turbo":
+        # the de-distillation training adapter: merged for training (the last base weights, strength 1), left out of the
+        # training samples (base_weights_sample_multiplier 0), as ai-toolkit samples Krea 2 Turbo / Ideogram 4.6 and
+        # ComfyUI runs the LoRA on the distilled model
+        if spec.is_krea and str(param_dict.get("dit_variant") or "raw") != "turbo":
             raise ValueError("The Krea 2 Turbo Training Adapter belongs to the Turbo DiT: clear it, or set the DiT Variant to turbo.")
         if validate_paths:
             if not os.path.isfile(adapter):
-                raise ValueError(f"Krea 2 Turbo Training Adapter does not exist: {adapter}")
+                raise ValueError(f"{spec.display_name} Training Adapter does not exist: {adapter}")
             adapter = os.path.abspath(adapter)
         others = [path for path in base_weights if os.path.normcase(os.path.abspath(str(path))) != os.path.normcase(os.path.abspath(adapter))]
         strengths = [float(value) for value in base_weight_multipliers[: len(others)]] + [1.0] * max(0, len(others) - len(base_weight_multipliers))
@@ -636,6 +708,7 @@ def _normalize_modern_parameters(
         parameters = _replace_parameter(parameters, "sample_prompts", sample_prompts)
 
     if spec.is_ideogram:
+        _check_ideogram_dit_version(spec, dit_path)
         unconditional = _require_file(
             param_dict,
             "unconditional_dit",
@@ -662,6 +735,29 @@ def _normalize_modern_parameters(
     parameters = _replace_parameter(parameters, "output_dir", output_dir)
 
     return param_dict, parameters
+
+
+IDEOGRAM46_SAMPLER_PRESETS = ("V4_6_TURBO_12",)
+IDEOGRAM4_SAMPLER_PRESETS = ("V4_DEFAULT_20", "V4_QUALITY_48", "V4_TURBO_12")
+
+
+def _check_ideogram_dit_version(spec: ModernImageArchitecture, dit_path: object) -> None:
+    """The Ideogram 4 and 4.6 cards train one script; a DiT file of the other version would train (the trainer reads the
+    version from the file) with the wrong card's sampler, timesteps and presets, so the card refuses it."""
+    path = strip_path_text(dit_path)
+    if not path or not os.path.isfile(path) or not path.lower().endswith(".safetensors"):
+        return
+    try:
+        from musubi_tuner.utils.safetensors_utils import MemoryEfficientSafeOpen
+
+        with MemoryEfficientSafeOpen(path) as handle:
+            is_46 = "ref_latent_proj.weight" in set(handle.keys())
+    except Exception:  # an unreadable file fails in the trainer with its own message
+        return
+    if is_46 and not spec.is_ideogram46:
+        raise ValueError(f"{os.path.basename(path)} is an Ideogram 4.6 DiT: train it on the Ideogram 4.6 card.")
+    if spec.is_ideogram46 and not is_46:
+        raise ValueError(f"{os.path.basename(path)} is not an Ideogram 4.6 DiT (it has no reference-image input): use the Ideogram 4 card for it.")
 
 
 def build_modern_cache_commands(
@@ -790,9 +886,11 @@ def _run_config_exclusions(spec: ModernImageArchitecture, parameters: list[tuple
         if key.startswith("caching_") or key in {"cache_latents", "cache_text_encoder_outputs"}
     )
     if spec.is_ideogram:
-        exclusions.update(
-            {"turbo_dit", "turbo_dit_cache", "dit_variant", "fp8_base", "fp8_scaled", "convrot_int8", "convrot_int8_bwd"}
-        )
+        exclusions.update({"turbo_dit", "turbo_dit_cache", "dit_variant"})
+        if not spec.is_ideogram46 or full_finetune:
+            exclusions.update({"fp8_base", "fp8_scaled", "convrot_int8", "convrot_int8_bwd"})
+        if spec.is_ideogram46:
+            exclusions.update({"unconditional_dit", "use_unconditional_dit_for_lora_sampling", "initial_sigma"})
     else:
         exclusions.update(
             {
@@ -925,9 +1023,10 @@ def _create_dataset_config(
     save_dir = str(output_dir or "").strip() or parent
     os.makedirs(save_dir, exist_ok=True)
 
-    # Krea 2 Edit: reference images in <folder>/<control dir>, named like their target (photo.png, photo_0.png ...);
-    # each keeps its own framing at the training pixel count (control_resolution), as ComfyUI's edit node sizes them
-    use_controls = spec.is_krea and bool(use_control_images)
+    # Krea 2 / Ideogram 4.6 Edit: reference images in <folder>/<control dir>, named like their target (photo.png,
+    # photo_0.png ...); each keeps its own framing at the training pixel count (control_resolution), as ComfyUI's edit
+    # node sizes them (Ideogram 4.6 on its 32-pixel reference grid)
+    use_controls = spec.takes_reference_images and bool(use_control_images)
     control_dir = str(control_directory_name or "control_images").strip() if use_controls else f"__{spec.slug}_no_control__"
     width, height = int(resolution_width), int(resolution_height)
     config, messages = generate_dataset_config_from_folders(
@@ -947,7 +1046,7 @@ def _create_dataset_config(
         missing = [entry.get("image_directory", "?") for entry in config.get("datasets", []) if not entry.get("control_directory")]
         if missing:
             raise ValueError(
-                f"Reference images are enabled (Krea 2 Edit) but these dataset folders have no '{control_dir}' sub-folder: "
+                f"Reference images are enabled ({spec.display_name} Edit) but these dataset folders have no '{control_dir}' sub-folder: "
                 f"{', '.join(missing)}. Put the reference images in <dataset folder>/{control_dir}, named like their target "
                 "image (image.png or image_0.png, image_1.png ...), or turn reference images off."
             )
@@ -1030,10 +1129,10 @@ def _enhance_sample_prompts(
 
     width = int(param_dict.get("sample_width") or 1024)
     height = int(param_dict.get("sample_height") or 1024)
-    steps = int(param_dict.get("sample_steps") or (20 if spec.is_ideogram else 28))
+    steps = int(param_dict.get("sample_steps") or (12 if spec.is_ideogram46 else 20 if spec.is_ideogram else 28))
     seed = int(param_dict.get("sample_seed") if param_dict.get("sample_seed") is not None else 42)
     negative = str(param_dict.get("sample_negative_prompt") or "").strip()
-    cfg_scale = float(param_dict.get("sample_cfg_scale") or (7.0 if spec.is_ideogram else 5.5))
+    cfg_scale = float(param_dict.get("sample_cfg_scale") or (1.0 if spec.is_ideogram46 else 7.0 if spec.is_ideogram else 5.5))
 
     def has_flag(line: str, flag: str) -> bool:
         return re.search(rf"(?<!\S)--{re.escape(flag)}(?:\s+|=)", line, re.IGNORECASE) is not None
@@ -1233,7 +1332,7 @@ def train_modern_image_model(
 
     if str(param_dict.get("dataset_config_mode") or "") == "Generate from Folder Structure":
         generated = str(param_dict.get("generated_toml_path") or "").strip()
-        use_controls = spec.is_krea and bool(param_dict.get("use_control_images"))
+        use_controls = spec.takes_reference_images and bool(param_dict.get("use_control_images"))
         # reuse the generated TOML only while it still describes the chosen folder, resolution and reference images
         if not generated or not os.path.isfile(generated) or not dataset_toml_matches(
             generated, param_dict.get("parent_folder_path"),
@@ -1443,7 +1542,26 @@ def _architecture_defaults(spec: ModernImageArchitecture) -> dict[str, object]:
         "disable_prompt_enhancement": False,
     }
     defaults.update(_default_model_paths(spec))
-    if spec.is_ideogram:
+    if spec.is_ideogram46:
+        defaults.update(
+            {
+                "timestep_sampling": "ideogram46_shift",
+                "discrete_flow_shift": 1.0,
+                "sampler_preset": IDEOGRAM46_SAMPLER_PRESETS[0],
+                "initial_sigma": 1.004,
+                "validate_caption_structure": False,
+                "warn_on_caption_issues": False,
+                "log_loss_stats": False,
+                "caching_teo_text_cache_dtype": "bf16",
+                "sample_steps": 12,
+                "sample_cfg_scale": 1.0,
+                "fp8_base": False,
+                "fp8_scaled": False,
+                "convrot_int8": True,
+                "convrot_int8_bwd": "bf16",
+            }
+        )
+    elif spec.is_ideogram:
         defaults.update(
             {
                 "timestep_sampling": "ideogram4_shift",
@@ -1652,13 +1770,18 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                 value=config.get("generated_toml_path", ""),
                 interactive=False,
             )
-            if spec.is_krea:
+            if spec.takes_reference_images:
                 with gr.Row():
                     use_control_images = gr.Checkbox(
-                        label="Use Reference Images (Krea 2 Edit)",
+                        label=f"Use Reference Images ({spec.display_name} Edit)",
                         value=bool(config.get("use_control_images", False)),
                         info="Train an edit LoRA: each target gets its reference image(s) from the control sub-folder (image.png or "
-                        "image_0.png, image_1.png ...). They reach the text encoder and the DiT as in ComfyUI's Krea 2 edit workflow.",
+                        "image_0.png, image_1.png ...). "
+                        + (
+                            "They reach the text encoder and the DiT as in ComfyUI's Krea 2 edit workflow."
+                            if spec.is_krea
+                            else "They reach the DiT as Ideogram's 4.6 edit pipeline feeds them (32-pixel reference tokens)."
+                        ),
                     )
                     control_directory_name = gr.Textbox(
                         label="Reference Image Sub-Folder",
@@ -1709,7 +1832,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
     with model_accordion:
         with gr.Row():
             dit = gr.Textbox(
-                label=f"{spec.display_name} {'Conditional ' if spec.is_ideogram else 'RAW '}DiT",
+                label=f"{spec.display_name} {'' if spec.is_ideogram46 else 'Conditional ' if spec.is_ideogram else 'RAW '}DiT",
                 value=config.get("dit", ""),
                 info="Required training transformer checkpoint.",
             )
@@ -1728,7 +1851,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
             vae = gr.Textbox(
                 label="VAE",
                 value=config.get("vae", ""),
-                info="Flux2 VAE for Ideogram 4; Qwen-Image VAE for Krea 2.",
+                info="Flux2 VAE for Ideogram 4 / 4.6; Qwen-Image VAE for Krea 2.",
             )
             vae_button = gr.Button(
                 "📁", size="lg", scale=0, min_width=60, elem_classes=["mbtn", "mbtn-rose"], visible=not headless
@@ -1776,7 +1899,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                 info="Use regular reads instead of memory-mapped model loading.",
             )
 
-        with gr.Row(visible=spec.is_ideogram):
+        with gr.Row(visible=spec.is_ideogram and not spec.is_ideogram46):
             unconditional_dit = gr.Textbox(
                 label="Unconditional DiT (Optional)",
                 value=config.get("unconditional_dit", ""),
@@ -1788,7 +1911,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                 scale=0,
                 min_width=60,
                 elem_classes=["mbtn", "mbtn-cyan"],
-                visible=not headless and spec.is_ideogram,
+                visible=not headless and spec.is_ideogram and not spec.is_ideogram46,
             )
             unconditional_button.click(
                 fn=lambda: get_file_path(
@@ -1803,7 +1926,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                 value=bool(config.get("use_unconditional_dit_for_lora_sampling", False)),
                 info="Opt in to the optional unconditional DiT during training samples.",
             )
-        if not spec.is_ideogram:
+        if not spec.is_ideogram or spec.is_ideogram46:  # Ideogram 4.6 dev has one (conditional) DiT
             unconditional_dit = gr.Textbox(value="", visible=False)
             use_unconditional_dit_for_lora_sampling = gr.Checkbox(value=False, visible=False)
 
@@ -1838,13 +1961,18 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
             turbo_dit = gr.Textbox(value="", visible=False)
             turbo_dit_cache = gr.Checkbox(value=False, visible=False)
 
-        if spec.is_krea:
+        if spec.is_krea or spec.is_ideogram46:
             with gr.Row():
                 training_adapter_path = gr.Textbox(
-                    label="Krea 2 Turbo Training Adapter",
+                    label="Krea 2 Turbo Training Adapter" if spec.is_krea else "Ideogram 4.6 Training Adapter (Optional)",
                     value=config.get("training_adapter_path", ""),
-                    info="DiT Variant turbo only: ostris' krea2_turbo_training_adapter, merged into the Turbo DiT for LoRA training "
-                    "(it keeps the step distillation intact) and left out of the training samples, as at inference.",
+                    info=(
+                        "DiT Variant turbo only: ostris' krea2_turbo_training_adapter, merged into the Turbo DiT for LoRA training "
+                        "(it keeps the step distillation intact) and left out of the training samples, as at inference."
+                        if spec.is_krea
+                        else "LoRA only: ostris' ideogram46_training_adapter_v1, merged into the distilled 4.6 DiT while the LoRA "
+                        "trains (it keeps the 12-step distillation intact) and left out of the training samples, as at inference."
+                    ),
                 )
                 training_adapter_button = gr.Button(
                     "📁",
@@ -1862,28 +1990,28 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                     ),
                     outputs=[training_adapter_path],
                 )
-        else:  # Ideogram 4 has no Turbo training adapter
+        else:  # Ideogram 4 has no training adapter
             training_adapter_path = gr.Textbox(value="", visible=False)
 
         with gr.Row():
             fp8_base = gr.Checkbox(
                 label="FP8 Base",
                 value=bool(config.get("fp8_base", False)),
-                visible=spec.is_krea,
-                info="Krea 2 only. Must be enabled together with Scaled FP8.",
+                visible=spec.quantizes_on_load,
+                info=f"{spec.display_name} LoRA. Must be enabled together with Scaled FP8.",
             )
             fp8_scaled = gr.Checkbox(
                 label="Scaled FP8",
                 value=bool(config.get("fp8_scaled", False)),
-                visible=spec.is_krea,
-                info="Krea 2 only. Must be enabled together with FP8 Base.",
+                visible=spec.quantizes_on_load,
+                info=f"{spec.display_name} LoRA. Must be enabled together with FP8 Base.",
             )
             convrot_int8 = gr.Checkbox(
                 label="ConvRot INT8",
                 value=bool(config.get("convrot_int8", False)),
-                visible=spec.is_krea,
+                visible=spec.quantizes_on_load,
                 info=(
-                    "Krea 2 LoRA only. Alternative to FP8 (cannot be combined with it): Hadamard-rotated "
+                    f"{spec.display_name} LoRA only. Alternative to FP8 (cannot be combined with it): Hadamard-rotated "
                     "INT8 base weights with a fused Triton INT8 GEMM. Same VRAM as FP8, roughly 2.5x faster "
                     "Linear forward than BF16/FP8 and slightly more accurate. Needs triton / triton-windows."
                 ),
@@ -1892,7 +2020,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                 label="ConvRot INT8 Backward",
                 choices=["bf16", "int8"],
                 value=str(config.get("convrot_int8_bwd", "bf16") or "bf16"),
-                visible=spec.is_krea,
+                visible=spec.quantizes_on_load,
                 allow_custom_value=False,
                 info="bf16: most accurate (default). int8: faster gradients, slightly quantized.",
             )
@@ -1972,6 +2100,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
     accordions.append(schedule_accordion)
     with schedule_accordion:
         timestep_choices = [
+            "ideogram46_shift",
             "ideogram4_shift",
             "krea2_shift",
             "shift",
@@ -1987,9 +2116,10 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                 choices=timestep_choices,
                 value=config.get(
                     "timestep_sampling",
-                    "ideogram4_shift" if spec.is_ideogram else "krea2_shift",
+                    "ideogram46_shift" if spec.is_ideogram46 else "ideogram4_shift" if spec.is_ideogram else "krea2_shift",
                 ),
-                info="Architecture-specific shift is recommended for variable-resolution datasets.",
+                info="Architecture-specific shift is recommended for variable-resolution datasets (ideogram46_shift: Ideogram "
+                "4.6's official LoRA recipe, logit-normal mean 1.0 / std 1.0).",
             )
             weighting_scheme = gr.Dropdown(
                 label="Weighting Scheme",
@@ -2023,14 +2153,16 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
             )
         with gr.Row(visible=spec.is_ideogram):
             sampler_preset = gr.Dropdown(
-                label="Ideogram 4 Sampler Preset",
-                choices=["V4_DEFAULT_20", "V4_QUALITY_48", "V4_TURBO_12"],
-                value=config.get("sampler_preset", "V4_DEFAULT_20"),
+                label=f"{spec.display_name} Sampler Preset",
+                choices=list(IDEOGRAM46_SAMPLER_PRESETS if spec.is_ideogram46 else IDEOGRAM4_SAMPLER_PRESETS),
+                value=config.get("sampler_preset", IDEOGRAM46_SAMPLER_PRESETS[0] if spec.is_ideogram46 else "V4_DEFAULT_20"),
+                info="Ideogram 4.6 dev samples in 12 steps without CFG (the official schedule)." if spec.is_ideogram46 else None,
             )
             initial_sigma = gr.Number(
                 label="Initial Sigma",
                 value=config.get("initial_sigma", 1.004),
                 step=0.001,
+                visible=not spec.is_ideogram46,  # the CFG-free 4.6 schedule starts at sigma 1
             )
             validate_caption_structure = gr.Checkbox(
                 label="Validate Structured Captions",
@@ -2136,11 +2268,11 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
             )
             sample_steps = gr.Number(
                 label="Sample Steps",
-                value=config.get("sample_steps", 20 if spec.is_ideogram else 28),
+                value=config.get("sample_steps", 12 if spec.is_ideogram46 else 20 if spec.is_ideogram else 28),
                 minimum=1,
                 step=1,
                 interactive=not spec.is_ideogram,
-                info="Ideogram 4 uses the selected sampler preset.",
+                info=f"{spec.display_name} uses the selected sampler preset." if spec.is_ideogram else "Sampling steps.",
             )
             sample_seed = gr.Number(
                 label="Sample Seed",
@@ -2154,10 +2286,10 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
             )
             sample_cfg_scale = gr.Number(
                 label="Sample CFG Scale",
-                value=config.get("sample_cfg_scale", 7.0 if spec.is_ideogram else 5.5),
+                value=config.get("sample_cfg_scale", 1.0 if spec.is_ideogram46 else 7.0 if spec.is_ideogram else 5.5),
                 step=0.1,
                 interactive=not spec.is_ideogram,
-                info="Krea RAW defaults to 5.5; Krea Turbo should use 1. Ideogram guidance comes from its preset.",
+                info="Krea RAW defaults to 5.5; Krea Turbo should use 1. Ideogram guidance comes from its preset (Ideogram 4.6: none).",
             )
 
     caching_accordion = gr.Accordion(
@@ -2232,7 +2364,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
                 choices=["bf16", "fp8_e4m3fn", "float32"],
                 value=config.get("caching_teo_text_cache_dtype", "bf16"),
                 visible=spec.is_ideogram,
-                info="FP8 greatly reduces Ideogram 4 text-cache disk usage.",
+                info="FP8 greatly reduces Ideogram text-cache disk usage.",
             )
             caching_teo_text_encoder_dtype = gr.Dropdown(
                 label="Krea Text Encoder Dtype",

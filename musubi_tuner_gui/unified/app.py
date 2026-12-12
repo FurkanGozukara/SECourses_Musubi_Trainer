@@ -16,7 +16,7 @@ from .workspace import Workspace
 
 log = setup_logging()
 
-APP_VERSION = "V39.4 · Run Control"
+APP_VERSION = "V40 · Ideogram 4.6"
 
 
 def _hero() -> str:
@@ -165,17 +165,11 @@ def _unavailable_card(category: str) -> str:
 
 WHATS_NEW_HTML = """
 <div class="ud-whatsnew">
-  <h3>✨ V39 — FIBO 2.0, Anima, three edit cards, Turbo LoRAs and faster INT8</h3>
+  <h3>✨ V40 — Ideogram 4.6: LoRA, Edit and Fine-Tuning</h3>
   <ul>
-    <li><b>🎛️ V39.4</b> — <b>Run control</b> in the live monitor (Save now, Sample now, Save state, Pause / Resume, Stop after saving), the new <b>Skip Checkpointing on Last N Blocks</b> setting with faster re-tuned presets wherever VRAM was spare, and a <b>LoRA Post-Hoc EMA</b> tool (Tools).</li>
-    <li><b>🧬 V39.3</b> — the new <b>Model Merger</b> (Tools): any number of base models and LoRAs with their own percentages, for every model — bake LoRAs into a model, mix models, or combine LoRAs (DoRA included) into one LoRA.</li>
-    <li><b>🎯 V39.2</b> — the Krea 2 LoRA presets train at 9e-5 (was 2e-4), picked from a 200-epoch DoRA study of eight learning rates.</li>
-    <li><b>🛠️ V39.1</b> — clicking into the Preset or GPU VRAM selector and then elsewhere (the preset name box, to save) no longer reloads the preset and resets your edits.</li>
-    <li><b>🌸 FIBO 2.0 and 🎎 Anima</b> — DoRA / LoRA and full fine-tuning on Bria's FIBO 2.0 Dev (8.1B) and CircleStone Labs' Anima-Base (2B, anime and illustration), with measured presets from 6 to 32 GB.</li>
-    <li><b>✏️ Edit cards</b> — FIBO 2.0 Edit, Krea 2 Edit and MOSS-Image Edit train image-editing LoRAs from target images and their references in <code>control_images</code>, fed the way ComfyUI's edit workflows feed them.</li>
-    <li><b>⚡ Turbo LoRAs</b> — Krea 2 Turbo and Qwen-Image 2.1 Turbo train through ostris' training adapters, so the samples and the LoRA show the 8-step Turbo models.</li>
-    <li><b>🎬 LTX 2.5 Pre-Trained</b> — a new Transformer Variant on the LTX 2.5 cards for specialized fine-tunes, with the same presets (9e-5).</li>
-    <li><b>⚡ ConvRot INT8 compiles</b> (1.3-1.5x faster with Compile), the <b>Automagic4</b> optimizer and the <b>latest libraries</b> (transformers 5.21, diffusers 0.42.1, Gradio 6.31). The full version history is below.</li>
+    <li><b>🎨 Ideogram 4.6</b> — LoRA and full fine-tuning on Ideogram 4.6 dev, plus the <b>Ideogram 4.6 Edit</b> card for editing LoRAs with reference images, with measured presets from 6 to 32 GB (Edit from 8 GB, fine-tuning from 12 GB).</li>
+    <li><b>🐛 Ideogram 4</b> — the rotary position table stays in full precision; BF16 loading had rounded it.</li>
+    <li><b>⚡ ConvRot INT8</b> — trainings start faster: the kernels tune once per size group instead of for every caption length.</li>
   </ul>
 </div>
 """

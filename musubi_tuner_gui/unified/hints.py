@@ -308,6 +308,51 @@ MODEL_HINTS: dict[str, dict] = {
         },
         "dataset": "1024x1024 images, each with a same-name .txt caption, ideally holding structured JSON text.",
     },
+    "ideogram46": {
+        "about": "Ideogram 4.6 dev: Ideogram 4's 34-block DiT with sharper typography and design, sampling in 12 steps without CFG.",
+        "all": [
+            "Ideogram 4.6 ships one BF16 DiT (no separate unconditional model); its text encoder and VAE are Ideogram 4's.",
+            "Samples use the V4_6_TURBO_12 sampler preset: 12 steps, one conditional pass each, no CFG and no negative prompt.",
+            "Timestep Sampling ideogram46_shift is Ideogram's own LoRA recipe (logit-normal, mean 1.0 + 0.5 x log of the pixel count over 512 squared, std 1.0).",
+            "Structured JSON captions work as for Ideogram 4; plain text also works.",
+        ],
+        "lora": [
+            "The BF16 DiT is quantized while loading: ConvRot INT8 (the default, faster and closer to BF16) or scaled FP8 (FP8 Base and Scaled FP8 together).",
+            "Keep ostris' Ideogram 4.6 training adapter on (Training Adapter, as the presets do): in a 120-epoch DoRA study at LR 1e-4 the samples kept the prompts' scenes to the end with it, while without it they drifted to the training photos' framing and broke by epoch 120 (doubled faces, warped hands). It is merged while loading and left out of the samples, so they show the LoRA on the plain model.",
+            "Ideogram 4 LoRAs and Ideogram 4.6 LoRAs share the layer names, but each is trained for its own model.",
+            "LoRA presets: DoRA rank 128, AdaFactor LR 1e-4, 1024 px, 200 epochs, a checkpoint every 25 epochs, ConvRot INT8 base with the training adapter; 10 GB and below train rank 32 at 768 px (512 px on 6 GB) with activation CPU offload.",
+        ],
+        "full": [
+            "Fine-tuning trains the BF16 DiT in BF16 with fused-backward AdaFactor; quantization and the training adapter are LoRA-only.",
+            "The reference-image layers are trained too, so a fine-tune keeps editing.",
+            "Fine-tuning presets: BF16 weights, fused-backward AdaFactor at LR 1e-5, 1024 px, 200 epochs, a checkpoint every 25 epochs; 12 GB trains 768 px with activation CPU offload, and no preset fits 10 GB or less.",
+        ],
+        "vram": {
+            "lora": "LoRA: 19.5 GB without block swap (24 and 32 GB), 14.2 GB with block swap 22 and H2D-only streaming (16 GB), 10.2 GB with block swap 32 and activation offload (12 GB), down to 4.1 GB at 512 px, rank 32 (6 GB); up to 33 blocks swap with H2D-only streaming, 32 without.",
+            "full": "Fine-tuning: 30.1 GB without block swap (32 GB), 22.2 GB with block swap 16 (24 GB), 14.3 GB with block swap 32 (16 GB), 10 GB at 768 px with activation offload (12 GB); fine-tuning swaps at most 32 blocks.",
+        },
+        "dataset": "1024x1024 images, each with a same-name .txt caption (plain text or structured JSON).",
+    },
+    "ideogram46_edit": {
+        "about": (
+            "Ideogram 4.6 editing LoRAs: the model learns an edit from each target image (the result) and its reference images (the "
+            "source). The references reach the DiT the way Ideogram's 4.6 edit pipeline feeds them."
+        ),
+        "all": [
+            "Every dataset folder needs a control_images sub-folder with each target's reference: photo.png -> control_images/photo.png or photo_0.png (more references: photo_1.png ...); the tab refuses to start without it.",
+            "As in Ideogram's 4.6 pipeline: each reference becomes 32 x 32-pixel latent tokens after the text, and the caption is encoded as an edit prompt (without the assistant turn).",
+            "Each reference keeps its own framing at the training pixel count, so a batch holds one target: raise Gradient Accumulation Steps instead of the batch size.",
+            "Sample prompts take their reference images with --ci (one per reference, in order); a sample's references are sized to its pixel count.",
+            "🔍 Check dataset in 📁 Dataset shows every target beside its references and lists images without one.",
+        ],
+        "lora": [
+            "The BF16 DiT is quantized while loading (ConvRot INT8 by default), as on the Ideogram 4.6 card.",
+            "Each reference adds its tokens to the sequence, so editing needs more VRAM than text-to-image; more references per target need more than one.",
+            "Edit LoRA presets (one reference per target): DoRA rank 128, AdaFactor LR 1e-4, 1024 px, 200 epochs, a checkpoint every 25 epochs; 12 GB and below train rank 32 at 768 px (512 px on 8 GB) with activation CPU offload, and no preset fits 6 GB.",
+        ],
+        "vram": "Edit LoRA with one reference: 22.4 GB without block swap (32 GB), 21.5 GB with block swap 1 and H2D-only streaming (24 GB), 14.3 GB with block swap 33 H2D-only (16 GB), down to 6.1 GB at 512 px, rank 32 (8 GB); up to 33 blocks swap with H2D-only streaming, 32 without.",
+        "dataset": "1024x1024 target images with same-name .txt captions (the edit instruction) plus one reference per target in control_images (photo_0.png).",
+    },
     "hidream_o1": {
         "about": "HiDream-O1, a pixel-space Qwen3-VL based image model in one checkpoint (full or dev) for text-to-image and image-to-image.",
         "all": [

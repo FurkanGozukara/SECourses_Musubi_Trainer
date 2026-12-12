@@ -2169,12 +2169,18 @@ STICKY_LABELS = {"parent_folder_path": "dataset folder", "output_dir": "output f
 
 
 def _foreign_path(value) -> bool:
-    """An absolute path that does not exist on this PC (a shipped preset author's machine path)."""
+    """An absolute path that does not exist on this PC (a shipped preset author's machine path). A path inside this
+    install is never foreign: on a fresh install the default output folder does not exist until a training creates it."""
     if not isinstance(value, str) or not value.strip():
         return False
     text = value.strip()
     absolute = os.path.isabs(text) or text.startswith("/") or (len(text) > 2 and text[1] == ":")
-    return absolute and not os.path.exists(text)
+    if not absolute or os.path.exists(text):
+        return False
+    try:
+        return os.path.commonpath([os.path.abspath(ROOT_DIR), os.path.abspath(text)]) != os.path.abspath(ROOT_DIR)
+    except ValueError:  # another drive on Windows
+        return True
 
 FOLDER_DATASET_MODE = "Generate from Folder Structure"
 
