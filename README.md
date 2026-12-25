@@ -1,3 +1,98 @@
+<!-- SECOURSES:START -->
+<div align="center">
+
+# SECourses Musubi Trainer: LoRA and Fine-Tuning App for Image and Video AI
+
+**Train Qwen Image, FLUX, Krea 2, Z-Image, Wan 2.2, LTX and MiniMax H3 on your own photos, with a tested preset that loads for your GPU, from 6 GB of VRAM.**
+
+<a href="https://www.patreon.com/posts/137551634"><img src="https://img.shields.io/badge/Patreon-Get%20the%20files-F96854?style=for-the-badge&amp;logo=patreon&amp;logoColor=white" alt="Musubi Tuner App: 1-Click LoRA &amp; Fine-Tune Training With 435 Presets"></a>
+<a href="https://furkangozukara.com/apps/musubi-tuner-app-1-click-lora-fine-tune-training-with-435-presets/"><img src="https://img.shields.io/badge/Guide-furkangozukara.com-0EA5E9?style=for-the-badge&amp;logo=readthedocs&amp;logoColor=white" alt="Guide on furkangozukara.com"></a>
+<a href="https://www.youtube.com/watch?v=NMpPYpA0Vso"><img src="https://img.shields.io/badge/YouTube-SECourses-C50C0C?style=for-the-badge&amp;logo=youtube&amp;logoColor=white" alt="SECourses video tutorial on YouTube"></a>
+<a href="https://discord.com/servers/software-engineering-courses-secourses-772774097734074388"><img src="https://img.shields.io/badge/Discord-Community-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="SECourses Discord community"></a>
+
+</div>
+
+> [!IMPORTANT]
+> **This copy is made for SECourses Patreon members.** Get the 1-click installer, the files and every update from this Patreon post: **[Musubi Tuner App: 1-Click LoRA & Fine-Tune Training With 435 Presets](https://www.patreon.com/posts/137551634)**
+>
+> Not a member, or have a question about the SECourses files? Ask me through [the About page of furkangozukara.com](https://furkangozukara.com/about/).
+>
+> Original project: [bmaltais/musubi-tuner-gui](https://github.com/bmaltais/musubi-tuner-gui)
+
+SECourses Musubi Trainer is a local training app with a web page interface. You choose a base model, choose LoRA or full fine-tuning, and the app detects your graphics card and loads the preset that was measured for it. It then prepares your images, trains, draws a live loss chart and samples your test prompts at every save.
+
+The app began as a fork of the Musubi Tuner GUI by bmaltais and trains with our [musubi-tuner fork](https://github.com/FurkanGozukara/musubi-tuner), which builds on Kohya's Musubi Tuner. The installers, presets and model downloader are in the zip file on Patreon, for Windows, RunPod, SimplePod and Massed Compute.
+
+## What you get
+
+- 33 base models in one app: 25 for images, 6 for video and 2 for audio. 20 of them can also be fully fine-tuned
+- 435 ready presets for GPUs from 6 GB to 32 GB and bigger, each named with its GPU size and measured VRAM peak
+- Up to 53% faster than stock Musubi Tuner in our own benchmark, measured with Z-Image
+- Best Checkpoint Finder: scores likeness, prompt following and over-training, and names the checkpoint to use
+- Live monitor with pause, resume, save now and sample now
+- Dataset check before the training starts, with a preview of what the model will see
+- Model downloader that verifies every file and resumes a stopped download
+- Captioning, image preprocessing, model quantizer, LoRA extractor, merger and converter in the same window
+
+## 📺 Video tutorials
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=NMpPYpA0Vso"><img src="https://img.youtube.com/vi/NMpPYpA0Vso/maxresdefault.jpg" width="100%" alt="Your Selfies Become Your AI Model: Train Krea 2 on Your Face With Musubi Trainer"></a><br><a href="https://www.youtube.com/watch?v=NMpPYpA0Vso"><b>Your Selfies Become Your AI Model: Train Krea 2 on Your Face With Musubi Trainer</b></a><br><a href="https://furkangozukara.com/videos/my-phone-selfie-vs-my-ai-photo-train-your-own-krea-2-model-with/">Chapters, notes and transcript</a></td>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=DPX3eBTuO_Y"><img src="https://img.youtube.com/vi/DPX3eBTuO_Y/maxresdefault.jpg" width="100%" alt="Qwen Image Models Training - 0 to Hero Level Tutorial - LoRA &amp; Fine Tuning - Base &amp; Edit Model"></a><br><a href="https://www.youtube.com/watch?v=DPX3eBTuO_Y"><b>Qwen Image Models Training - 0 to Hero Level Tutorial - LoRA &amp; Fine Tuning - Base &amp; Edit Model</b></a><br><a href="https://furkangozukara.com/videos/qwen-image-models-training-0-to-hero-level-tutorial-lora-fine-tuning/">Chapters, notes and transcript</a></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=ocEkhAsPOs4"><img src="https://img.youtube.com/vi/ocEkhAsPOs4/maxresdefault.jpg" width="100%" alt="The Complete Wan 2.2 Training Tutorial: T2I, T2V and I2V LoRAs With One-Click Installers"></a><br><a href="https://www.youtube.com/watch?v=ocEkhAsPOs4"><b>The Complete Wan 2.2 Training Tutorial: T2I, T2V and I2V LoRAs With One-Click Installers</b></a><br><a href="https://furkangozukara.com/videos/wan-2-2-complete-training-tutorial-text-to-image-text-to-video-image/">Chapters, notes and transcript</a></td>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=RcoXd9v1t_c"><img src="https://img.youtube.com/vi/RcoXd9v1t_c/maxresdefault.jpg" width="100%" alt="Qwen Image 2512 Changes Realism Training: My Own Model Looks Like a Real Photo"></a><br><a href="https://www.youtube.com/watch?v=RcoXd9v1t_c"><b>Qwen Image 2512 Changes Realism Training: My Own Model Looks Like a Real Photo</b></a><br><a href="https://furkangozukara.com/videos/i-trained-qwen-image-2512-and-the-realism-jump-is-next-level-vs-the/">Chapters, notes and transcript</a></td>
+</tr>
+</table>
+
+## 📖 Guides on furkangozukara.com
+
+- [Musubi Tuner App: 1-Click LoRA & Fine-Tune Training With 435 Presets](https://furkangozukara.com/apps/musubi-tuner-app-1-click-lora-fine-tune-training-with-435-presets/): SECourses Musubi Tuner trains LoRAs and full fine-tunes of Qwen Image, Wan 2.2, FLUX 2, Z Image and LTX 2.3 on Windows or cloud GPUs with 435 ready presets.
+- [Qwen Image LoRA Training Locally, Step by Step With Musubi Tuner](https://furkangozukara.com/guides/qwen-image-lora-training-local/): Qwen Image LoRA training locally on Windows from 6 GB VRAM. Pick a Qwen model, load a GPU preset, caption with ohwx, set epochs and find the best checkpoint.
+- [How to Train a LoRA on a Low VRAM GPU (6 GB and 8 GB)](https://furkangozukara.com/guides/train-lora-on-low-vram-gpu/): Train LoRA on low VRAM GPU cards with 6 GB or 8 GB. See which models and trainers fit, how block swap and FP8 cut VRAM, and how to free VRAM before you start.
+- [Image Captioning for LoRA Training: Qwen3-VL vs JoyCaption](https://furkangozukara.com/guides/image-captioning-for-lora-training/): When a trigger word beat captions in our trainings, a CPU-tested free batch captioner, Qwen3-VL vs JoyCaption captions side by side, and Ideogram 4 JSON.
+- [LoRA Training & AI Model Fine Tuning 2027: Train Your Own AI](https://furkangozukara.com/courses/lora-training-and-ai-model-fine-tuning-2027-train-your-own-ai/): Fine-tune FLUX, Qwen Image, Wan 2.2, SDXL, Z-Image, LTX, Krea 2: LoRA & DoRA for AI image generation and video.
+- [LoRA and Fine-Tuning Training: Kohya, Musubi Tuner, OneTrainer, AI Toolkit](https://furkangozukara.com/topics/lora-training/): Train your own LoRAs and full checkpoints (FLUX, Qwen Image, Wan, SDXL, SD 1.5): 1-click trainer installers, the best configs, full tutorials and our training research.
+
+## 🧩 Related SECourses apps and posts
+
+- **[Qwen Image Training Tutorial: LoRA & Fine Tuning, Base & Edit Models](https://www.patreon.com/posts/142685093)**: Qwen Image LoRA and full fine-tuning tutorial with SECourses Musubi Tuner, built on 21 days of research; trains on Windows GPUs with as little as 6 GB VRAM. ([guide](https://furkangozukara.com/apps/qwen-image-training-tutorial-lora-fine-tuning-base-edit-models/))
+- **[Wan 2.2 LoRA Training Tutorial: Text to Image & Video, Windows & Cloud](https://www.patreon.com/posts/146364344)**: Wan 2.2 complete LoRA training tutorial with Musubi Tuner, based on over 64 trainings; the ready configs train locally on GPUs with as little as 6 GB VRAM. ([guide](https://furkangozukara.com/apps/wan-2-2-lora-training-tutorial-text-to-image-video-windows-cloud/))
+- **[Qwen Image 2512 Training Comparison: The Best Model to Train](https://www.patreon.com/posts/147501384)**: Qwen Image 2512 is the new king for training: the video compares trained Base, 2512, Edit 2509 and Edit 2511 models and shows a big leap in realism. ([guide](https://furkangozukara.com/apps/qwen-image-2512-training-comparison-the-best-model-to-train/))
+- **[Ultimate Image Processing App: 1-Click Batch Cropping, SAM 3.1 Masking](https://www.patreon.com/posts/120352012)**: Ultimate Image Processing Premium turns raw photo folders into training-ready datasets with nine tools, from SAM 3.1 cropping to duplicate removal. ([guide](https://furkangozukara.com/apps/ultimate-image-processing-app-1-click-batch-cropping-sam-3-1-masking/))
+
+## ❓ Questions and answers
+
+**Where do I download SECourses Musubi Trainer?**
+
+The newest zip with the 1-click installers and all presets is in the [Musubi Tuner App post on Patreon](https://www.patreon.com/posts/137551634).
+
+**Can I train a LoRA with 6 GB or 8 GB of VRAM?**
+
+Yes. The app has presets from 6 GB up. They use block swap, INT8 weights or a smaller training resolution to fit, so they run slower than the presets for bigger cards.
+
+**How many photos do I need to train an AI model on my face?**
+
+Use at least 20 sharp photos with different clothes, places, light and angles; 50 to 100 are better. The [Krea 2 training video](https://www.youtube.com/watch?v=NMpPYpA0Vso) shows the whole job with 27 phone photos.
+
+**Do the trained files work in ComfyUI and SwarmUI?**
+
+Yes. The app trains DoRA by default, with LoRA one click away, and the files load directly in ComfyUI and SwarmUI.
+
+**Which models can it train?**
+
+Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Image, Krea 2, Ideogram 4 and 4.6, SDXL, Wan 2.1 and 2.2, LTX 2.3 and 2.5, and MiniMax H3.
+
+## 🔗 SECourses links
+
+[Patreon](https://www.patreon.com/c/SECourses) · [furkangozukara.com](https://furkangozukara.com/) · [YouTube](https://www.youtube.com/@SECourses) · [Discord](https://discord.com/servers/software-engineering-courses-secourses-772774097734074388) · [Stable Diffusion and generative AI hub](https://github.com/FurkanGozukara/Stable-Diffusion) · [About Dr. Furkan Gözükara](https://furkangozukara.com/about/)
+
+---
+
+<!-- SECOURSES:END -->
+
 # SECourses Musubi Trainer V40 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
 
 **One app. Sixteen tabs. State-of-the-art open image and video training, including joint audio — Full Fine-Tuning / DreamBooth for supported image families and LoRA across image and video families — with 1-click installers, researched ready-to-use presets, and speed the stock trainer simply cannot reach.**
