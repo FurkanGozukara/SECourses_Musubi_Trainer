@@ -320,7 +320,14 @@
     .ws-step-hint { display: none; }
     .ws-toolbar > * { flex: 1 1 100% !important; min-width: 0 !important; }
     .ws-toolbar > .ws-adv-toggle { flex: 1 1 100% !important; justify-content: center; }
+    .dataset-tools > button { flex: 1 1 100% !important; }
+    /* Tools: Gradio's .form keeps two or three checkboxes on one line and cuts their labels (no .gradio-container in
+       front: Gradio's CSS scoping breaks such a selector inside @media) */
+    .row > .form > .block { min-width: min(220px, 100%) !important; }
 }
+/* the Soft theme draws an unchecked box in the colour of its background: nearly invisible in the light theme */
+.gradio-container input[type="checkbox"]:not(:checked), .gradio-container input[type="radio"]:not(:checked) { border: 1px solid var(--neutral-400) !important; }
+.dark .gradio-container input[type="checkbox"]:not(:checked), .dark .gradio-container input[type="radio"]:not(:checked) { border-color: var(--neutral-500) !important; }
 
 /* step 2 note */
 .mode-note { font-size: 15px; color: var(--body-text-color-subdued); margin-top: 10px; padding: 0 2px; }
@@ -362,6 +369,9 @@
 
 /* ---- dataset check (dataset_inspector.report_html) ---- */
 .ds-hint { color: var(--body-text-color-subdued); font-size: .84em; line-height: 1.35; align-self: center; padding: 0 4px; }
+/* without a minimum the hint stays on the last button's line as a strip of one word per line and stretches that button */
+.dataset-tools { align-items: center !important; }
+.dataset-tools > :has(.ds-hint) { min-width: min(260px, 100%) !important; }
 .ds-report { display: flex; flex-direction: column; gap: 9px; }
 .ds-title { font-weight: 750; font-size: 1.04em; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .ds-title span { font-weight: 500; font-size: .8em; color: var(--body-text-color-subdued); word-break: break-all; }

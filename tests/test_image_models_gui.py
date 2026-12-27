@@ -24,10 +24,11 @@ def _parameters(spec_key, tmp_path, **overrides):
     # a switch to Full Fine-Tuning loads the fine-tuning defaults (their optimizer is AdaFactor, as fused backward needs)
     defaults = m.architecture_defaults(spec, overrides.get("training_mode") == FULL_FINE_TUNING_MODE)
     values = {}
+    full_files = spec.full_model_files if overrides.get("training_mode") == FULL_FINE_TUNING_MODE else {}
     for item in spec.model_paths:
         if item.key == m.TRAINING_ADAPTER_KEY:
             continue  # optional and Turbo-only (Qwen-Image 2.1 Turbo): a base-model run refuses it
-        target = tmp_path / "models" / item.filename
+        target = tmp_path / "models" / full_files.get(item.key, item.filename)
         if item.is_dir:
             target.mkdir(parents=True, exist_ok=True)
             values[item.key] = str(target)

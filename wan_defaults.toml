@@ -61,6 +61,8 @@ clip_vision_dtype = "bfloat16"  # CLIP vision encoder data type
 # Memory Optimization Settings
 fp8_base = false  # Enable FP8 for DiT model to reduce VRAM usage (requires fp8_scaled=true)
 fp8_scaled = false  # REQUIRED when fp8_base=true, provides better quality than standard FP8
+convrot_int8 = false  # Quantize the BF16 DiT to ConvRot INT8 while loading (not together with FP8)
+convrot_int8_bwd = "bf16"  # Backward of the INT8 layers: bf16 (most accurate) or int8 (faster)
 fp8_t5 = false  # Enable FP8 for the T5 text encoder to reduce VRAM usage
 blocks_to_swap = 0  # 0=disabled. Max varies by model. Higher values save more VRAM but require more RAM
 

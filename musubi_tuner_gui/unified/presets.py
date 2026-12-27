@@ -118,14 +118,16 @@ def _shipped_label(item: PresetEntry) -> str:
     parts = []
     if item.tier_gb is not None:
         parts.append(f"{item.tier_gb:g} GB GPUs")
-    if item.used_gb is not None:
-        parts.append(f"peak {item.used_gb:g} GB")
+    if item.peak_text:
+        parts.append(item.peak_text)
     name = os.path.splitext(os.path.basename(item.path))[0]
     match = preset_library.TIER_PATTERN.search(name)
     details = name[match.end():] if match else name
     details = details.replace("_", " ").strip()
     if details:
         parts.append(details)
+    if item.images_only:
+        parts.append(preset_library.IMAGES_ONLY_TEXT)
     subgroup = item.family.split(" · ", 1)[1] if " · " in item.family else ""
     if subgroup:
         parts.insert(0, subgroup)
@@ -300,6 +302,7 @@ NETWORK_MODULE_BACKENDS = {
     "networks.lora_ltx2": "ltx2",
     "networks.lora_minimax_h3": "minimax_h3",
     "networks.lora_kandinsky6": "kandinsky6",
+    "networks.lora_kandinsky_s2v": "kandinsky6",
 }
 
 
@@ -313,7 +316,14 @@ def _is_ideogram46_data(data: dict) -> bool:
     )
 
 
+def _is_h3_image_data(data: dict) -> bool:
+    """A MiniMax H3 Image preset (its LoRA network is the video model's): one image VAE instead of a video and an audio VAE."""
+    return "vae" in data and "video_vae" not in data and "audio_vae" not in data
+
+
 def _entry_for_backend(backend: str, data: dict) -> str | None:
+    if backend == "minimax_h3_image":
+        return "minimax_h3_image_edit" if bool(data.get("use_control_images")) else "minimax_h3_image"
     if backend == "ideogram46":
         return "ideogram46_edit" if bool(data.get("use_control_images")) else "ideogram46"
     if backend == "flux":
@@ -340,6 +350,11 @@ def _entry_for_backend(backend: str, data: dict) -> str | None:
         return "krea2_turbo" if str(data.get("dit_variant") or "").lower() == "turbo" and lora else "krea2"
     if backend == "fibo2":
         return "fibo2_edit" if bool(data.get("use_control_images")) else "fibo2"
+    if backend == "anima":
+        name = os.path.basename(str(data.get("dit") or "").replace("\\", "/")).lower()
+        return "anima_29b" if str(data.get("model_variant") or "").upper() == "2.9B" or "2.9b" in name else "anima"
+    if backend == "kandinsky6":
+        return "kandinsky_s2v" if str(data.get("task") or "") == "s2v" else "kandinsky6"
     if backend == "wan":
         task = str(data.get("task") or "")
         return "wan22" if "A14B" in task else "wan21"
@@ -417,6 +432,8 @@ def identify_preset(path: str, data: dict | None = None) -> PresetIdentity:
         backend = NETWORK_MODULE_BACKENDS.get(module)
         if backend == "ideogram4" and _is_ideogram46_data(data):
             backend = "ideogram46"  # one LoRA network for both versions
+        if backend == "minimax_h3" and _is_h3_image_data(data):
+            backend = "minimax_h3_image"
     if backend is None:
         keys = {key for key in data if not key.startswith("preset_")}
         sets = _backend_key_sets()
@@ -454,6 +471,7 @@ _NAME_HINTS = (
     (r"moss", "moss_image"),
     (r"fibo.?2.?(?:0.?)?edit", "fibo2_edit"),
     (r"fibo", "fibo2"),
+    (r"anima.?(?:gem.?)?2.?9", "anima_29b"),
     (r"anima(?![a-z])", "anima"),  # not "animate" / "animal"
     (r"klein.?4b|4b.?klein", "flux2_klein_4b"),
     (r"klein", "flux2_klein_9b"),
@@ -469,9 +487,12 @@ _NAME_HINTS = (
     (r"ideogram", "ideogram4"),
     (r"hidream", "hidream_o1"),
     (r"ernie", "ernie_image"),
+    (r"kandinsky.?(?:6.?)?s2v", "kandinsky_s2v"),
     (r"kandinsky", "kandinsky6"),
     (r"ltx.*audio", "ltx23_audio"),
     (r"ltx", "ltx23"),
+    (r"h3.?image.?edit", "minimax_h3_image_edit"),
+    (r"h3.?image", "minimax_h3_image"),
     (r"minimax|(^|[^a-z])h3([^a-z0-9]|$)", "minimax_h3"),
     (r"wan.?2.?2|wan22", "wan22"),
     (r"wan", "wan21"),

@@ -50,6 +50,20 @@ def test_every_link_names_settings_its_trainer_has():
         assert link.trigger in keys and set(link.outputs) <= keys, link
 
 
+def test_choosing_an_automagic_turns_adafactors_fused_backward_off():
+    from musubi_tuner_gui.unified.backends import get_backend
+    from musubi_tuner_gui.unified.registry import ENTRIES
+
+    for name in {entry.backend for entry in ENTRIES}:
+        keys = set(get_backend(name).keys())
+        links = _links(name, "optimizer_type")
+        assert bool(links) == ({"optimizer_type", "fused_backward_pass"} <= keys), name
+        if links:
+            for optimizer in ("Automagic5", "automagic3"):
+                assert L.follow(links, {"optimizer_type": optimizer, "fused_backward_pass": True}) == {"fused_backward_pass": False}
+            assert L.follow(links, {"optimizer_type": "AdaFactor", "fused_backward_pass": True}) == {}
+
+
 def test_hidream_dev_trains_its_own_checkpoint_and_noise(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "_model_dir", lambda _key: str(tmp_path))
     full, dev = (tmp_path / name for name in L.HIDREAM_FILES)
@@ -207,3 +221,48 @@ def test_frame_counts_are_rounded_to_the_models_grid(workspaces):
 def test_klein_sampling_follows_distilled_or_base():
     assert L.follow(_links("flux", "model_version"), {"model_version": "klein-9b", "sample_steps": 50, "sample_guidance_scale": 4.0}) == {"sample_steps": 4, "sample_guidance_scale": 1.0}
     assert L.follow(_links("flux", "model_version"), {"model_version": "klein-base-4b", "sample_steps": 4, "sample_guidance_scale": 1.0}) == {"sample_steps": 50, "sample_guidance_scale": 4.0}
+
+
+def test_minimax_h3_files_follow_task_and_adapter(tmp_path, monkeypatch):
+    from musubi_tuner_gui import minimax_h3_lora_gui as module
+
+    monkeypatch.setattr(module, "model_dir", lambda: str(tmp_path / "none"))
+    names = ("minimax_h3_fl2va_pruned_int8_convrot", "minimax_h3_ref2va_pruned_int8_convrot", "minimax_h3_fl2va_pruned_bf16",
+             "minimax_h3_training_adapter_v3", "minimax_h3_ref2va_training_adapter_v3")
+    path = {name: str(tmp_path / f"{name}.safetensors") for name in names}
+    for file in path.values():
+        open(file, "wb").close()
+    int8, bf16 = path["minimax_h3_fl2va_pruned_int8_convrot"], path["minimax_h3_fl2va_pruned_bf16"]
+    task = _links("minimax_h3", "task")
+    values = {"task": "ref2va", "dit": int8, "training_adapter_path": path["minimax_h3_training_adapter_v3"]}
+    assert L.follow(task, values) == {"dit": path["minimax_h3_ref2va_pruned_int8_convrot"], "training_adapter_path": path["minimax_h3_ref2va_training_adapter_v3"]}
+    assert L.follow(task, {**values, "task": "fl2va"}) == {}  # T2VA and FL2VA share their files
+    assert L.follow(task, {**values, "dit": "my_own.safetensors", "training_adapter_path": ""}) == {}
+    assert L.follow(task, {**values, "dit": bf16, "training_adapter_path": ""}) == {"dit": ""}  # not downloaded: Start names it
+
+    os.remove(path["minimax_h3_ref2va_training_adapter_v3"])  # a missing adapter keeps its path: Start names it,
+    followed = L.follow(task, values)  # and the guidance loss does not come back unnoticed
+    assert followed["training_adapter_path"] == path["minimax_h3_ref2va_training_adapter_v3"] and "h3_guidance_loss_scale" not in followed
+
+    adapter = _links("minimax_h3", "training_adapter_path")
+    values = {"training_adapter_path": path["minimax_h3_training_adapter_v3"], "dit": int8, "convrot_int8": False, "h3_guidance_loss_scale": 4.0, "h3_teacher_matching": False}
+    assert L.follow(adapter, values) == {"h3_guidance_loss_scale": 0.0, "h3_teacher_matching": False}  # the INT8 file stays
+    assert L.follow(adapter, {**values, "training_adapter_path": "", "h3_guidance_loss_scale": 0.0}) == {"h3_guidance_loss_scale": 4.0}
+    assert L.follow(adapter, {**values, "training_adapter_path": "", "h3_guidance_loss_scale": 3.0}) == {}
+    assert L.follow(_links("minimax_h3", "sample_num_frames"), {"sample_num_frames": 1}) == {}  # one frame is an image
+
+
+def test_fasth3_omni_brings_its_task_steps_and_adapter(tmp_path, monkeypatch):
+    from musubi_tuner_gui import minimax_h3_lora_gui as module
+
+    monkeypatch.setattr(module, "model_dir", lambda: str(tmp_path / "none"))
+    omni = str(tmp_path / "fasth3_omniref_8step_pruned_int8_convrot.safetensors")
+    ref2va, adapter = str(tmp_path / "minimax_h3_ref2va_training_adapter_v3.safetensors"), str(tmp_path / "fastvideo_fasth3_omni_training_adapter_v1.safetensors")
+    for file in (omni, ref2va, adapter):
+        open(file, "wb").close()
+    link = _links("minimax_h3", "dit")
+    values = {"dit": omni, "task": "t2va", "sample_steps": 30, "training_adapter_path": ref2va}
+    assert L.follow(link, values) == {"task": "ref2va", "sample_steps": 8, "training_adapter_path": adapter}
+    back = {"dit": str(tmp_path / "minimax_h3_ref2va_pruned_bf16.safetensors"), "task": "ref2va", "sample_steps": 8, "training_adapter_path": adapter}
+    assert L.follow(link, back) == {"sample_steps": 30, "training_adapter_path": ref2va}
+    assert L.follow(link, {**back, "dit": "my_own.safetensors"}) == {}

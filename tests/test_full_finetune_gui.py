@@ -171,6 +171,9 @@ def test_shared_full_finetune_rules_remove_quantized_base_and_align_precision():
         ({"full_fp16": True}, "Full FP16"),
         ({"num_processes": 2, "blocks_to_swap": 1}, "multi-process"),
         ({"optimizer_type": "AdamW", "fused_backward_pass": True}, "Adafactor"),
+        ({"num_processes": 2, "fused_backward_pass": True}, "Number of Processes to 1"),
+        ({"num_processes": 0, "multi_gpu": True, "fused_backward_pass": True}, "Number of Processes to 1"),
+        ({"num_processes": None, "multi_gpu": True, "fused_backward_pass": True}, "Number of Processes to 1"),
         ({"gradient_accumulation_steps": 2, "fused_backward_pass": True}, "accumulation"),
         ({"blocks_to_swap": 0, "block_swap_optimizer_patch_params": True}, "blocks_to_swap"),
         (
@@ -216,7 +219,7 @@ def test_dreamboothing_with_lora_defaults_says_how_to_fix_the_optimizer():
         normalize_image_training_parameters(list(values.items()))
 
 
-@pytest.mark.parametrize("optimizer_type", ["Automagic", "Automagic3"])
+@pytest.mark.parametrize("optimizer_type", ["Automagic", "Automagic3", "Automagic5"])
 def test_full_finetune_block_swap_patch_accepts_non_fused_automagic(optimizer_type):
     values = {
         "training_mode": FULL_FINE_TUNING_MODE,

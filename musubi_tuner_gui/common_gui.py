@@ -62,6 +62,7 @@ PORTABLE_MODEL_PATH_KEYS = frozenset(
         "vocoder",
         "text_encoder_qwen",
         "text_encoder_clip",
+        "text_encoder_omni",
     }
 )
 
@@ -2328,7 +2329,7 @@ def SaveConfigFileToRun(
         # MiniMax H3 model paths
         "video_vae", "audio_vae", "h3_guidance_loss_uncond_cache",
         # Kandinsky 6 snapshot folders
-        "vocoder", "text_encoder_qwen", "text_encoder_clip",
+        "vocoder", "text_encoder_qwen", "text_encoder_clip", "text_encoder_omni",
         
         # Text encoder paths
         "text_encoder1", "text_encoder2", 

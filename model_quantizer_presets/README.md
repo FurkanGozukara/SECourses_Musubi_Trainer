@@ -8,6 +8,8 @@ Preset review date: 2026-08-17. The GUI favors a proven model recipe over applyi
 |---|---|---|
 | INT8 ConvRot Balanced | Default. Simple row-wise INT8 with fixed ConvRot group 256 | Native current ComfyUI, Turing+ |
 | INT8 ConvRot Learned | Higher reconstruction quality with Prodigy and 2,000 iterations | Native current ComfyUI, Turing+ |
+| W6A8 ConvRot | 6-bit weights, INT8 activations: 25% smaller than INT8 with a larger rounding error | ComfyUI with comfy-kitchen 0.2.45 or newer |
+| W4A4 ConvRot | 4-bit weights and activations: half the size of INT8, by far the largest rounding error; experimental | ComfyUI with comfy-kitchen 0.2.45 or newer |
 | INT8 Tensorwise | Models whose dimensions or public recipes do not support fixed ConvRot well | Native current ComfyUI, Turing+ |
 | FP8 Simple | Fast, low-memory FP8 conversion | Native current ComfyUI; best acceleration on Ada+ |
 | FP8 Learned | Balanced or high-quality learned FP8 | Native current ComfyUI; best acceleration on Ada+ |
@@ -29,6 +31,9 @@ Preset review date: 2026-08-17. The GUI favors a proven model recipe over applyi
 | Ideogram 4 | INT8 ConvRot Balanced | Image indicator, time, condition, AdaLN, final, and input projections |
 | WAN 2.1/2.2 | INT8 ConvRot Balanced | Embeddings, condition/audio paths, packers, heads, and adapters |
 | LTX 2/2.3 | INT8 ConvRot Balanced | Boundary blocks, connectors, VAE, vocoder, and gates |
+| MiniMax H3 | INT8 ConvRot Balanced | Patch, conditioning, final, time, and token-refiner layers; folded rank-8 AdaLN layers stay unquantized |
+| MOSS-Image | INT8 ConvRot Balanced | Embedders, modulation, and the final layer |
+| FIBO 2.0 / Mage-Flow / HiDream-O1 | FP8 Learned Balanced | Embedders, time, modulation, and final layers; no public ConvRot validation yet |
 | Gemma 4 | INT8 ConvRot Balanced | Embeddings, K/V projections, audio/vision, and multimodal projectors |
 | Qwen3.5 | INT8 ConvRot Balanced | Layers 0 and 23/31/63, embeddings, MTP, and complete visual stack |
 | T5-XXL | INT8 ConvRot Balanced | Norm/bias exclusions, decoder removal, and input scales |

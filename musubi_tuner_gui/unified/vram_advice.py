@@ -31,7 +31,7 @@ SWITCHES = (
     ("split_attn", SMALL, "Split attention off: attention runs on the whole batch at once", "Split attention on: less attention memory"),
     # LTX 2.3 Gemma text caching layer by layer (--low_vram_text_encoding): less than half the VRAM; the 10 and 12 GB
     # presets need it
-    ("caching_teo_low_vram", BIG, "Low-VRAM text caching off: Gemma text caching needs about twice the VRAM", "Low-VRAM text caching on: Gemma text caching needs less than half the VRAM (slower caching)"),
+    ("caching_teo_low_vram", BIG, "Low-VRAM text caching off: text caching needs about twice the VRAM", "Low-VRAM text caching on: text caching needs less than half the VRAM (slower caching)"),
 )
 # a quantized base model (any of these on) holds about half the weight memory of BF16; swapping one kind for
 # another (FP8 for ConvRot INT8) changes little
@@ -49,7 +49,7 @@ CONTROL_SIZE_KEYS = (
 )
 # bytes of optimizer state per trained parameter (fp32 Adam moments: 8; 8-bit: 2; factored states: about 0)
 OPTIMIZER_STATE_BYTES = (
-    ("lion8bit", 1), ("8bit", 2), ("adafactor", 0.1), ("came", 0.2), ("prodigy", 16), ("dadapt", 12),
+    ("automagicexperiment", 2), ("automagic5", 1.5), ("lion8bit", 1), ("8bit", 2), ("adafactor", 0.1), ("came", 0.2), ("prodigy", 16), ("dadapt", 12),
     ("lion", 4), ("adamw", 8), ("adam", 8), ("sgdnesterov", 4), ("sgd", 4),
 )
 

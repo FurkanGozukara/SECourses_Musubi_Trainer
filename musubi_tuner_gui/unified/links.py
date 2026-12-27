@@ -96,7 +96,9 @@ def _turbo_variant(values: dict, model_dir: str, dit_files: tuple[str, str], ada
     """The DiT variant switch of Qwen-Image 2.1 / Krea 2: the variant's own checkpoint (a missing file clears the path),
     the Turbo training adapter with Turbo (cleared otherwise: merged into the base model it would train the wrong
     weights), and Turbo's 8 steps without CFG; back to the base model, sample settings still at Turbo's return to the
-    base model's defaults (a user's own settings stay)."""
+    base model's defaults (a user's own settings stay). With Turbo the adapter's path is never emptied: a preset loaded
+    before its download keeps the path, so Start names the missing file; an empty one would train the distilled model
+    without its adapter, unnoticed."""
     turbo = str(values.get("dit_variant") or "").strip().lower() == "turbo"
     changes: dict = {}
     dit = _variant_file(values.get("dit"), model_dir, dit_files, int(turbo))
@@ -106,7 +108,8 @@ def _turbo_variant(values: dict, model_dir: str, dit_files: tuple[str, str], ada
         adapter = str(values.get("training_adapter_path") or "").strip()
         if not adapter or not os.path.isfile(adapter):
             target = os.path.join(model_dir, adapter_file)
-            changes["training_adapter_path"] = target if os.path.isfile(target) else ""
+            if not adapter or os.path.isfile(target):
+                changes["training_adapter_path"] = target
         changes.update(TURBO_SAMPLING)
     else:
         changes["training_adapter_path"] = ""
@@ -135,6 +138,22 @@ def _modern_model_dir(spec_key: str) -> str:
 def _krea2_variant(values: dict) -> dict:
     """modern_image_lora_gui Krea 2 DiT Variant (raw / turbo)."""
     return _turbo_variant(values, _modern_model_dir("krea2"), KREA2_DIT_FILES, KREA2_TURBO_ADAPTER, {"sample_steps": 28, "sample_cfg_scale": 5.5})
+
+
+def _kandinsky_task(values: dict) -> dict:
+    """image_models_gui switch_kandinsky_task: speech to video (s2v) is its own model with its own DiT."""
+    from ..image_models_gui import switch_kandinsky_dit
+
+    dit = switch_kandinsky_dit(values.get("task"), values.get("dit"), _model_dir("kandinsky6"))
+    return {} if dit is None else {"dit": dit}
+
+
+def _anima_variant(values: dict) -> dict:
+    """image_models_gui switch_anima_variant: Anima and Anima 2.9B each train their own checkpoint."""
+    from ..image_models_gui import switch_anima_dit
+
+    dit = switch_anima_dit(values.get("model_variant"), values.get("dit"), _model_dir("anima"))
+    return {} if dit is None else {"dit": dit}
 
 
 ZIMAGE_DIT_FILES = ("Z_Image_BF16.safetensors", "Z_Image_Turbo_BF16.safetensors")
@@ -287,7 +306,43 @@ def _rounded(key: str, rounder_name: str) -> Callable[[dict], dict]:
     return apply
 
 
+def _automagic_fuses_itself(values: dict) -> dict:
+    """Fused Backward Pass is Adafactor's; the Automagic optimizers fuse their updates themselves and the trainers refuse
+    both together. The fine-tuning presets have it on, so choosing an Automagic turns it off."""
+    if str(values.get("optimizer_type") or "").strip().casefold().startswith("automagic") and _true(values.get("fused_backward_pass")):
+        return {"fused_backward_pass": False}
+    return {}
+
+
+def _h3_task_files(values: dict) -> dict:
+    """minimax_h3_lora_gui: Ref2VA has its own transformer and training adapter, T2VA and FL2VA share theirs."""
+    from .. import minimax_h3_lora_gui as module
+
+    return module.files_for_task(values.get("task"), str(values.get("dit") or "").strip(), str(values.get("training_adapter_path") or "").strip())
+
+
+def _h3_dit(values: dict) -> dict:
+    """minimax_h3_lora_gui: FastH3 Omni samples in 8 steps, trains Ref2VA and has its own training adapter."""
+    from .. import minimax_h3_lora_gui as module
+
+    return module.settings_for_dit(values)
+
+
+def _h3_training_adapter(values: dict) -> dict:
+    """minimax_h3_lora_gui: the training adapter replaces the guidance loss."""
+    from .. import minimax_h3_lora_gui as module
+
+    return module.files_for_adapter(values)
+
+
+# every backend with both settings (tests/test_unified_links.py checks the list against the schema)
+FUSED_BACKWARD_BACKENDS = (
+    "qwen_image", "qwen_image_21", "flux", "zimage", "krea2", "ideogram4", "ideogram46", "ernie_image", "mage_flow", "flux3_klein",
+    "moss_image", "fibo2", "minimax_h3_image", "anima", "hidream_o1", "ltx2", "kandinsky6", "minimax_h3", "kohya:flux1_dev", "kohya:sdxl",
+)
+
 LINKS: tuple[Link, ...] = (
+    *(Link(backend, "optimizer_type", ("fused_backward_pass",), _automagic_fuses_itself) for backend in FUSED_BACKWARD_BACKENDS),
     Link("hidream_o1", "model_type", ("dit", "noise_scale_start", "noise_scale_end", "noise_clip_std", "sample_cfg_scale"), _hidream_model_type),
     Link("hidream_o1", "task", ("use_control_images",), _hidream_task),
     Link("mage_flow", "is_edit", ("dit",), _mage_flow_dit, on_load=True),
@@ -298,13 +353,18 @@ LINKS: tuple[Link, ...] = (
     Link("wan", "fp8_base", ("fp8_scaled",), _wan_fp8),
     Link("wan", "task", ("compile_resident_blocks_only",), _wan_compile_residency, on_load=True, keep_user=("compile_resident_blocks_only",)),
     Link("flux", "model_version", ("sample_steps", "sample_guidance_scale"), _klein_sampling),
+    Link("kandinsky6", "task", ("dit",), _kandinsky_task, on_load=True),
+    Link("anima", "model_variant", ("dit",), _anima_variant, on_load=True),
     Link("kandinsky6", "num_frames", ("num_frames",), _rounded("num_frames", "round_frames_to_4n_plus_1")),
     Link("ltx2", "dataset_num_frames", ("dataset_num_frames",), _rounded("dataset_num_frames", "round_frames_to_ltx2")),
     Link("ltx2", "ltx_version", ("ltx2_checkpoint", "ltx2_text_encoder_checkpoint", "ltx2_video_vae", "ltx2_audio_vae", "sample_sampling_preset",
                                  "sample_vae_tile_overlap", "sample_vae_temporal_tile_overlap"), _ltx_version_files, on_load=True),
     Link("ltx2", "ltx25_variant", ("ltx2_checkpoint",), _ltx25_variant_file),
     Link("minimax_h3", "dataset_num_frames", ("dataset_num_frames",), _rounded("dataset_num_frames", "round_frames_to_minimax_h3")),
-    Link("minimax_h3", "sample_num_frames", ("sample_num_frames",), _rounded("sample_num_frames", "round_frames_to_minimax_h3")),
+    Link("minimax_h3", "sample_num_frames", ("sample_num_frames",), _rounded("sample_num_frames", "round_sample_frames_to_minimax_h3")),
+    Link("minimax_h3", "task", ("dit", "training_adapter_path"), _h3_task_files),
+    Link("minimax_h3", "dit", ("task", "sample_steps", "training_adapter_path"), _h3_dit),
+    Link("minimax_h3", "training_adapter_path", ("h3_guidance_loss_scale", "h3_teacher_matching"), _h3_training_adapter),
 )
 
 

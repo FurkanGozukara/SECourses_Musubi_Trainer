@@ -384,7 +384,7 @@ def _folder_sources(report: DatasetReport, cache_directory: str) -> list:
         report.error = f"Folder not found: {report.parent}"
         return []
     profile, control_name = report.profile, report.control_name
-    pairs_possible = profile == "image" and bool(control_name)
+    pairs_possible = profile in ("image", "video") and bool(control_name)  # MiniMax H3: control images of its images
     # what the selected model trains on: one rule set (scan_dataset). Sound, control folders, missing captions
     # and inner folders are measured below, with example files.
     try:

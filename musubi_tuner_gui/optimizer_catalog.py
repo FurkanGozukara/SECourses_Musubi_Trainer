@@ -6,10 +6,10 @@ import ast
 import shlex
 from collections.abc import Callable, Mapping
 
-AUTOMAGIC_OPTIMIZER_CHOICES = ("Automagic", "Automagic2", "Automagic3", "Automagic4", "AutomagicEXPERIMENT")
+AUTOMAGIC_OPTIMIZER_CHOICES = ("Automagic", "Automagic2", "Automagic3", "Automagic5", "Automagic4", "AutomagicEXPERIMENT")
 # Automagic3-style optimizers: fused automatically when safe, else their compatible non-fused mode
-AUTOMATIC_FUSED_TYPES = frozenset({"automagic3", "automagic4", "automagicexperiment"})
-_AUTOMATIC_FUSED_NAMES = {"automagic3": "Automagic3", "automagic4": "Automagic4", "automagicexperiment": "AutomagicEXPERIMENT"}
+AUTOMATIC_FUSED_TYPES = frozenset({"automagic3", "automagic4", "automagic5", "automagicexperiment"})
+_AUTOMATIC_FUSED_NAMES = {"automagic3": "Automagic3", "automagic4": "Automagic4", "automagic5": "Automagic5", "automagicexperiment": "AutomagicEXPERIMENT"}
 
 _OPTIMIZER_GUIDANCE = {
     "adamw": (
@@ -56,8 +56,24 @@ _OPTIMIZER_GUIDANCE = {
         "off; that option is only for Adafactor. Block swapping is supported. In full fine-tuning, selecting Patch Optimizer for Block Swap "
         "forces Automagic3 into its compatible non-fused mode; otherwise its normal automatic fused-mode decision is used."
     ),
+    "automagic5": (
+        "**Automagic v5 (experimental, the newest one):** Adafactor in a rotated basis with a small int8 momentum (ai-toolkit, 2026-12). "
+        "It measures how well successive updates agree and raises or lowers one shared learning rate per parameter group by at most "
+        "about 3% per step, so the Learning Rate field is only the starting rate and external LR schedulers are bypassed; use the "
+        "constant scheduler without warmup. Groups with their own starting rate (DoRA magnitudes, a text encoder) are adapted "
+        "separately. Optimizer state: 1 byte per trained value, 2 for BF16 weights, whose rounding remainders are kept. Without a "
+        "`fused` argument Musubi updates each parameter during backward when the run allows it (one process, no accumulation, no "
+        "clipping, no fp16) and uses normal optimizer steps otherwise; `fused=False` / `fused=True` force it. Useful arguments: "
+        "`min_lr`, `max_lr`, `beta1`, `beta2`, `weight_decay`, `snr_decay`, `lr_rate`, `kahan_bits`, `auto_pools` (a learning rate per "
+        "kind of layer), `use_triton` and `offload_state` (`True` keeps the optimizer state in RAM, `'auto'` only what does not fit the "
+        "GPU; fine-tuning uses `'auto'`, so on a GPU without room for it a large model can need as much more RAM as its BF16 file is big). "
+        "Adafactor-only preset arguments are ignored automatically. Keep the separate Fused Backward "
+        "Pass option off; that option is only for Adafactor. Block swapping is supported."
+    ),
     "automagic4": (
-        "**Automagic v4 (experimental):** Automagic3 with sensitivity-balanced updates (ai-toolkit, 2026-10). Each element's "
+        "**Automagic v4 (not recommended, kept for old presets):** its author removed it from the ai-toolkit interface on 2026-12-11 "
+        "because it did not work right. Choose Automagic5 or Automagic3 for a new training. "
+        "It is Automagic3 with sensitivity-balanced updates (ai-toolkit, 2026-10). Each element's "
         "step is scaled by min(1, reference / sensitivity), where sensitivity is the square root of its second moment and the "
         "reference is the 90% quantile of the tensors' sensitivities, so the few very sensitive weights (heads, shared "
         "modulations) no longer overshoot at the learning rate the bulk needs. The learning-rate controller targets a fixed "
@@ -232,9 +248,9 @@ def validate_automagic_configuration(
     elif fused_configured and fused_enabled and conflicts:
         detail = "\n".join(f"- {conflict}." for conflict in conflicts)
         raise ValueError(
-            f"{optimizer_type.title()} fused=True cannot start with this configuration:\n"
+            f"{_AUTOMATIC_FUSED_NAMES.get(optimizer_type, 'Automagic')} fused=True cannot start with this configuration:\n"
             f"{detail}\n"
-            "Set `fused=False`, or remove `fused=True` and let Automagic3 select its safe mode automatically."
+            "Set `fused=False`, or remove `fused=True`: Automagic3 and Automagic5 then select their safe mode automatically."
         )
     elif optimizer_type in AUTOMATIC_FUSED_TYPES and not fused_configured and conflicts:
         reason = "; ".join(conflicts)

@@ -56,4 +56,6 @@ def app_kwargs() -> dict:
     """``launch(app_kwargs=...)`` adding the middleware to Gradio's FastAPI app."""
     from starlette.middleware import Middleware
 
-    return {"middleware": [Middleware(PageCompressionMiddleware)]}
+    from .gradio_frontend_patch import FrontendPatchMiddleware
+
+    return {"middleware": [Middleware(PageCompressionMiddleware), Middleware(FrontendPatchMiddleware)]}

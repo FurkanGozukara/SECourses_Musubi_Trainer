@@ -1,4 +1,5 @@
-"""MiniMax H3 text/first-last-frame/reference-to-video-with-audio (T2VA / FL2VA / Ref2VA) LoRA training tab.
+"""MiniMax H3 text/first-last-frame/reference-to-video-with-audio (T2VA / FL2VA / Ref2VA) training tab: LoRA and full
+fine-tuning on clips with sound, on images only, or on both in one run.
 
 Standalone video+audio tab modeled on the LTX-2 tab architecture, with a single
 canonical parameter list (MINIMAX_H3_PARAM_KEYS) shared by every save/load/
@@ -8,6 +9,7 @@ Backend scripts (musubi-tuner):
     minimax_h3_cache_latents.py                - video VAE + audio VAE latent caching
     minimax_h3_cache_text_encoder_outputs.py   - Qwen3-VL 32B text embedding caching
     minimax_h3_train_network.py                - LoRA training (networks.lora_minimax_h3)
+    minimax_h3_train.py                        - full fine-tuning of a BF16 DiT (training/dense_trainer.py)
 
 Model files (Comfy-Org/MiniMax-H3):
     DiT          minimax_h3_fl2va_*.safetensors (T2VA + FL2VA) or minimax_h3_ref2va_*  (Ref2VA)
@@ -19,14 +21,17 @@ Model files (Comfy-Org/MiniMax-H3):
 Geometry contract: 24 fps, width/height multiples of 32, frame counts 17*n+5
 (5, 22, ..., released range 124-345 = 5-15 s). Dataset batch_size is fixed to 1.
 FP8 bases are rejected by the backend - ConvRot INT8 is the quantization path.
-MiniMax-H3 is LoRA-only (no full fine-tuning script exists upstream).
+Images train as one frame with a silent audio latent that is never supervised (--one_frame on both cache scripts and
+the trainer, derived from the dataset TOML: it is not a setting).
 """
 
 import os
+import json
 import platform
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -63,9 +68,21 @@ from .custom_logging import setup_logging
 from .dataset_config_generator import (
     dataset_toml_matches,
     generate_minimax_h3_dataset_config_from_folders,
+    minimax_h3_dataset_controls,
+    minimax_h3_dataset_kinds,
     round_frames_to_minimax_h3,
+    round_sample_frames_to_minimax_h3,
     save_dataset_config,
     validate_dataset_config,
+)
+from .full_finetune_gui import (
+    FULL_FINE_TUNING_MODE,
+    LORA_TRAINING_MODE,
+    TRAINING_MODE_CHOICES,
+    infer_training_mode_from_loaded_config,
+    is_full_fine_tuning,
+    normalize_image_training_parameters,
+    training_mode_runtime_exclusions,
 )
 from .optimizer_catalog import add_automagic_optimizer_choices, optimizer_guidance, validate_automagic_configuration
 
@@ -108,8 +125,10 @@ MINIMAX_H3_PARAM_KEYS = [
     "main_process_port",
     "extra_accelerate_launch_args",
     # Model
+    "training_mode",
     "task",
     "dit",
+    "training_adapter_path",
     "video_vae",
     "audio_vae",
     "text_encoder",
@@ -131,6 +150,12 @@ MINIMAX_H3_PARAM_KEYS = [
     "gradient_checkpointing",
     "gradient_checkpointing_cpu_offload",
     "gradient_checkpointing_skip_blocks",
+    # Full fine-tuning
+    "full_bf16",
+    "fused_backward_pass",
+    "adafactor_triton",
+    "block_swap_trainable_ring",
+    "mem_eff_save",
     # Dataset (GUI-only, consumed by the dataset TOML generator)
     "dataset_config_mode",
     "dataset_config",
@@ -150,6 +175,10 @@ MINIMAX_H3_PARAM_KEYS = [
     "dataset_frame_sample",
     "dataset_max_frames",
     "allow_experimental_duration",
+    "use_control_images",
+    "control_directory_name",
+    "control_image_indices",
+    "control_target_index",
     # Audio supervision
     "video_only",
     "audio_loss_weight",
@@ -240,6 +269,7 @@ MINIMAX_H3_PARAM_KEYS = [
     "sample_prompts",
     "width",
     "height",
+    "h3_sample_output",
     "sample_num_frames",
     "sample_steps",
     "sample_seed",
@@ -310,6 +340,11 @@ MINIMAX_H3_RUN_EXCLUSIONS = {
     "dataset_frame_sample",
     "dataset_max_frames",
     "allow_experimental_duration",  # latent-cache-only flag; the trainer does not accept it
+    "use_control_images",
+    "control_directory_name",
+    "control_image_indices",
+    "control_target_index",
+    "h3_sample_output",
     "cache_latents",
     "cache_text_encoder_outputs",
     "width",
@@ -324,6 +359,28 @@ MINIMAX_H3_RUN_EXCLUSIONS = {
 # All caching_* keys are consumed by the cache command builders, never by the trainer.
 MINIMAX_H3_RUN_EXCLUSIONS.update(key for key in MINIMAX_H3_PARAM_KEYS if key.startswith("caching_"))
 
+# Settings added in V41: a preset saved before keeps what it trained (never the value the tab happens to show).
+MINIMAX_H3_ADDED_KEYS = {
+    "training_adapter_path", "full_bf16", "fused_backward_pass", "adafactor_triton", "block_swap_trainable_ring",
+    "mem_eff_save", "use_control_images", "control_directory_name", "control_image_indices", "control_target_index",
+    "h3_sample_output",
+}
+MINIMAX_H3_SAMPLE_OUTPUTS = ["auto", "image", "video", "image and video"]
+MINIMAX_H3_TEACHER_CONDITIONS = ["first,last", "ref", "subject_ref"]
+# What switching the training type sets (the classic tab and the unified UI's mode recipe). Fine-tuning: the dense
+# trainer's own recipe (BF16 weights, fused AdaFactor, no clipping) at the rate of its --learning_rate default.
+MINIMAX_H3_FULL_RECIPE = {
+    "optimizer_type": "AdaFactor",
+    "optimizer_args": "scale_parameter=False relative_step=False warmup_init=False weight_decay=0.01",
+    "learning_rate": 1e-5,
+    "max_grad_norm": 0.0,
+    "full_bf16": True,
+    "fused_backward_pass": True,
+    "mem_eff_save": True,
+    "block_swap_h2d_only": False,
+    "convrot_int8": False,
+}
+
 # Optional string args: drop from the run TOML when empty so the backend
 # argparse defaults (None) apply.
 MINIMAX_H3_OPTIONAL_STRING_KEYS = {
@@ -332,6 +389,7 @@ MINIMAX_H3_OPTIONAL_STRING_KEYS = {
     "text_encoder",
     "text_encoder_attn_mode",
     "h3_guidance_loss_uncond_cache",
+    "training_adapter_path",
     "lr_scheduler_type",
     "logging_dir",
     "log_prefix",
@@ -377,6 +435,7 @@ MINIMAX_H3_INT_KEYS = {
     "sample_steps",
     "sample_seed",
     "text_encoder_blocks_to_swap",
+    "control_target_index",
     "ddp_timeout",
     "main_process_port",
 }
@@ -400,8 +459,10 @@ MINIMAX_H3_DEFAULTS = {
     "gpu_ids": "0",
     "main_process_port": 0,
     "extra_accelerate_launch_args": "",
+    "training_mode": LORA_TRAINING_MODE,
     "task": "t2va",
     "dit": "",
+    "training_adapter_path": "",
     "video_vae": "",
     "audio_vae": "",
     "text_encoder": "",
@@ -420,6 +481,11 @@ MINIMAX_H3_DEFAULTS = {
     "gradient_checkpointing": True,
     "gradient_checkpointing_cpu_offload": False,
     "gradient_checkpointing_skip_blocks": 0,
+    "full_bf16": True,
+    "fused_backward_pass": True,
+    "adafactor_triton": False,
+    "block_swap_trainable_ring": True,
+    "mem_eff_save": True,
     "dataset_config_mode": "Generate from Folder Structure",
     "dataset_config": "",
     "parent_folder_path": "",
@@ -438,6 +504,10 @@ MINIMAX_H3_DEFAULTS = {
     "dataset_frame_sample": 1,
     "dataset_max_frames": 345,
     "allow_experimental_duration": False,
+    "use_control_images": False,
+    "control_directory_name": "control_images",
+    "control_image_indices": "0",
+    "control_target_index": 24,
     "video_only": False,
     "audio_loss_weight": 1.0,
     "cache_latents": True,
@@ -519,6 +589,7 @@ MINIMAX_H3_DEFAULTS = {
     "sample_prompts": "",
     "width": 512,
     "height": 512,
+    "h3_sample_output": "auto",
     "sample_num_frames": 124,
     "sample_steps": 30,
     "sample_seed": 42,
@@ -642,6 +713,97 @@ def _default_model_paths() -> dict:
     return defaults
 
 
+MINIMAX_H3_ADAPTER_FILENAMES = {
+    "fl2va": "minimax_h3_training_adapter_v3.safetensors",
+    "ref2va": "minimax_h3_ref2va_training_adapter_v3.safetensors",
+    "omni": "fastvideo_fasth3_omni_training_adapter_v1.safetensors",
+}
+MINIMAX_H3_ADAPTER_BUNDLES = {  # Download_Train_Models.py: the bundle that brings each adapter
+    "minimax_h3_training_adapter_v3.safetensors": "MiniMax H3 Training Models",
+    "minimax_h3_ref2va_training_adapter_v3.safetensors": "MiniMax H3 Ref2VA Transformer and Training Adapter",
+    "fastvideo_fasth3_omni_training_adapter_v1.safetensors": "FastH3 Omni BF16 Transformer and Training Adapter",
+}
+FASTH3_OMNI_STEPS = 8
+
+
+def model_dir() -> str:
+    return os.path.normpath(os.path.join(scriptdir, "..", MINIMAX_H3_MODEL_FOLDER))
+
+
+def _known_dit(path: str) -> str:
+    """The family-neutral part of a released DiT file name ("pruned_int8_convrot"), "" for any other file."""
+    match = re.fullmatch(
+        r"(?:minimax_h3_(?:fl2va|ref2va)|fasth3_omniref_8step)_((?:pruned_)?(?:bf16|int8_convrot))\.safetensors", os.path.basename(path).lower()
+    )
+    return match.group(1) if match else ""
+
+
+def is_fasth3_omni(path: str) -> bool:
+    """FastH3 Omni: Ref2VA distilled to 8 steps (its stacked output heads are found in the file by the trainer)."""
+    return "fasth3_omni" in os.path.basename(str(path or "")).lower()
+
+
+def released_file(current: str, name: str) -> str:
+    """``name`` next to the current file or in the model folder; "" when it is in neither (Start then names it)."""
+    for folder in ([os.path.dirname(current)] if current else []) + [model_dir()]:
+        candidate = os.path.normpath(os.path.join(folder, name))
+        if os.path.isfile(candidate):
+            return candidate
+    return ""
+
+
+def bf16_dit(current: str) -> str | None:
+    """The BF16 file of a released INT8 DiT (fine-tuning needs BF16 weights); None = keep it."""
+    kind = _known_dit(current)
+    if "int8" not in kind:
+        return None
+    name = os.path.basename(current)
+    return released_file(current, name[: name.lower().index("int8_convrot")] + "bf16.safetensors")
+
+
+def files_for_task(task: str, dit: str, adapter: str) -> dict:
+    """The released DiT and training adapter of a task's model family (T2VA and FL2VA share one, Ref2VA has its own).
+    Files the user picked himself stay."""
+    family = "ref2va" if str(task or "").strip().lower() == "ref2va" else "fl2va"
+    changes = {}
+    kind = _known_dit(dit)
+    omni = is_fasth3_omni(dit) and family == "ref2va"
+    if kind and not omni and f"_{family}_" not in os.path.basename(dit).lower():
+        changes["dit"] = released_file(dit, f"minimax_h3_{family}_{kind}.safetensors")
+    wanted = MINIMAX_H3_ADAPTER_FILENAMES["omni" if omni else family]
+    name = os.path.basename(adapter).lower()
+    if name in MINIMAX_H3_ADAPTER_FILENAMES.values() and name != wanted:
+        # a missing file keeps its path, so Start names it; an empty one would turn the guidance loss on unnoticed
+        changes["training_adapter_path"] = released_file(adapter, wanted) or os.path.normpath(os.path.join(os.path.dirname(adapter) or model_dir(), wanted))
+    return changes
+
+
+def settings_for_dit(values: dict) -> dict:
+    """FastH3 Omni samples in 8 steps, trains Ref2VA only and has its own training adapter; the other DiTs sample in 30."""
+    dit = str(values.get("dit") or "").strip()
+    if not _known_dit(dit):
+        return {}
+    changes, steps = {}, _to_int(values.get("sample_steps"), 0)
+    if is_fasth3_omni(dit):
+        changes = {"task": "ref2va", "sample_steps": FASTH3_OMNI_STEPS}
+    elif steps == FASTH3_OMNI_STEPS:
+        changes = {"sample_steps": MINIMAX_H3_DEFAULTS["sample_steps"]}
+    task = changes.get("task", values.get("task"))
+    adapter = files_for_task(task, dit, str(values.get("training_adapter_path") or "").strip()).get("training_adapter_path")
+    if adapter is not None:
+        changes["training_adapter_path"] = adapter
+    return changes
+
+
+def files_for_adapter(values: dict) -> dict:
+    """Choosing a training adapter replaces the guidance loss; clearing it turns the guidance loss back on. The DiT stays:
+    a BF16 file takes the adapter merged while loading, an INT8 file runs it beside its layers."""
+    guidance = _to_float(values.get("h3_guidance_loss_scale"), 0.0)
+    if not str(values.get("training_adapter_path") or "").strip():
+        return {} if guidance > 0 or values.get("h3_teacher_matching") else {"h3_guidance_loss_scale": MINIMAX_H3_DEFAULTS["h3_guidance_loss_scale"]}
+    return {"h3_guidance_loss_scale": 0.0, "h3_teacher_matching": False}
+
+
 def _uncond_cache_path(param_dict: dict) -> str:
     """Default location of the guidance-loss uncond probe embedding cache."""
     explicit = str(param_dict.get("h3_guidance_loss_uncond_cache") or "").strip()
@@ -654,6 +816,79 @@ def _uncond_cache_path(param_dict: dict) -> str:
 
 def _guidance_loss_enabled(param_dict: dict) -> bool:
     return _to_float(param_dict.get("h3_guidance_loss_scale"), 0.0) > 0.0
+
+
+def _training_adapter(param_dict: dict) -> str:
+    """The training adapter a run puts on its frozen base ("" for fine-tuning: the adapter is LoRA-only)."""
+    if is_full_fine_tuning(param_dict.get("training_mode")):
+        return ""
+    return str(param_dict.get("training_adapter_path") or "").strip()
+
+
+def _teacher_conditions(param_dict: dict) -> str:
+    return str(param_dict.get("h3_teacher_conditions") or "first,last").strip() or "first,last"
+
+
+def _dataset_task(param_dict: dict) -> str:
+    """The task whose conditions the images need: the subject-reference teacher reads references for a t2va student."""
+    task = str(param_dict.get("task") or "t2va")
+    if task == "t2va" and param_dict.get("h3_teacher_matching") and _teacher_conditions(param_dict) == "subject_ref":
+        return "ref2va"
+    return task
+
+
+def _control_indices(param_dict: dict) -> tuple:
+    text = str(param_dict.get("control_image_indices") if param_dict.get("control_image_indices") is not None else "0")
+    try:
+        indices = tuple(int(part) for part in re.split(r"[;,\s]+", text.strip()) if part)
+    except ValueError as exc:
+        raise ValueError(f"Control Image Frame(s) must be whole numbers separated by commas, got '{text}'.") from exc
+    if not indices or min(indices) < 0:
+        raise ValueError("Control Image Frame(s) needs one number of 0 or more per control image, for example 0 or 0, 48.")
+    return indices
+
+
+def _safetensors_is_int8(path: str) -> bool:
+    """Whether a DiT file holds ConvRot INT8 weights (header only; False when it cannot be read)."""
+    try:
+        with open(path, "rb") as handle:
+            size = struct.unpack("<Q", handle.read(8))[0]
+            if size > 200 * 2**20:
+                return False
+            header = json.loads(handle.read(size))
+    except (OSError, ValueError, struct.error):
+        return False
+    return any(isinstance(entry, dict) and entry.get("dtype") == "I8" for entry in header.values())
+
+
+def _validate_dataset_for_task(param_dict: dict) -> set:
+    """Refuse what the cache scripts would refuse later, in the words of this tab. Returns the dataset's media kinds."""
+    dataset_config = str(param_dict.get("dataset_config") or "").strip()
+    kinds = minimax_h3_dataset_kinds(dataset_config) if dataset_config and os.path.isfile(dataset_config) else set()
+    if "image" not in kinds:
+        return kinds
+    controls = minimax_h3_dataset_controls(dataset_config)
+    task = _dataset_task(param_dict)
+    if param_dict.get("h3_teacher_matching") and _teacher_conditions(param_dict) != "subject_ref":
+        raise ValueError(
+            "Teacher Matching on images works only with the subject_ref teacher (each image with reference images of its "
+            "subject). Set Teacher Conditions to subject_ref, or use the training adapter or the guidance loss instead."
+        )
+    if task == "fl2va" and controls in ("plain", "reference"):
+        raise ValueError(
+            "The dataset holds images without timed control images, which the FL2VA task cannot train. Use the T2VA task for "
+            "plain images, or turn on Use Control Images (a dataset TOML needs control_directory and fp_1f_clean_indices)."
+        )
+    if task == "ref2va" and controls in ("plain", "timed"):
+        raise ValueError("The Ref2VA task needs reference images for every image: turn on Use Control Images and add them.")
+    if task == "t2va" and controls in ("timed", "reference"):
+        raise ValueError("Control images need the FL2VA task (timed) or the Ref2VA task (references); T2VA trains images from captions only.")
+    if not _guidance_loss_enabled(param_dict) and not _training_adapter(param_dict) and not param_dict.get("h3_teacher_matching"):
+        log.warning(
+            "Training images without a training adapter, the guidance loss or teacher matching de-distills MiniMax H3: "
+            "samples get washed out. Set one of them."
+        )
+    return kinds
 
 
 def _validate_minimax_h3_parameters(param_dict: dict, *, validate_paths: bool = True) -> None:
@@ -670,10 +905,28 @@ def _validate_minimax_h3_parameters(param_dict: dict, *, validate_paths: bool = 
             )
         if not os.path.isfile(dit):
             raise ValueError(f"MiniMax H3 DiT does not exist: {dit}")
+        if task != "ref2va" and is_fasth3_omni(dit):
+            raise ValueError("FastH3 Omni trains the Ref2VA task only: set Task to ref2va, or choose an FL2VA transformer.")
         if task == "ref2va" and "fl2va" in os.path.basename(dit).lower():
             log.warning("Task ref2va usually needs a minimax_h3_ref2va_* transformer; an FL2VA file is selected.")
         if task in ("t2va", "fl2va") and "ref2va" in os.path.basename(dit).lower():
             log.warning("Tasks t2va/fl2va use the FL2VA transformer; a Ref2VA file is selected.")
+        full_finetune = is_full_fine_tuning(param_dict.get("training_mode"))
+        adapter = _training_adapter(param_dict)
+        if full_finetune and _safetensors_is_int8(dit):
+            raise ValueError(
+                "Full Fine-Tuning trains BF16 weights and cannot use the ConvRot INT8 DiT: choose minimax_h3_fl2va_pruned_bf16.safetensors."
+            )
+        if adapter:
+            if not os.path.isfile(adapter):
+                bundle = MINIMAX_H3_ADAPTER_BUNDLES.get(os.path.basename(adapter).lower())
+                raise ValueError(
+                    f"Training adapter does not exist: {adapter}. "
+                    + (f"Download it with the '{bundle}' bundle of Download_Train_Models.py, " if bundle else "Choose an existing file, ")
+                    + "or clear the Training Adapter Path to train with the guidance loss instead."
+                )
+            if ("ref2va" in os.path.basename(adapter).lower()) != (task == "ref2va"):
+                log.warning("The training adapter %s does not look made for the %s task.", os.path.basename(adapter), task)
 
         if bool(param_dict.get("cache_latents", True)):
             for key, label in (("video_vae", "Video VAE"), ("audio_vae", "Audio VAE")):
@@ -733,6 +986,13 @@ def _validate_minimax_h3_parameters(param_dict: dict, *, validate_paths: bool = 
 
     teacher_matching = bool(param_dict.get("h3_teacher_matching"))
     guidance = _guidance_loss_enabled(param_dict)
+    if _training_adapter(param_dict) and validate_paths and (guidance or teacher_matching):
+        raise ValueError(
+            "The training adapter replaces the guidance loss and teacher matching: set Guidance Loss Scale to 0 and Teacher "
+            "Matching off, or clear the Training Adapter Path."
+        )
+    if teacher_matching and is_full_fine_tuning(param_dict.get("training_mode")):
+        raise ValueError("Teacher matching needs the frozen base of a LoRA training; Full Fine-Tuning uses the guidance loss.")
     if teacher_matching and guidance:
         raise ValueError(
             "Teacher matching and the guidance loss are mutually exclusive: teacher targets already live in the "
@@ -758,19 +1018,17 @@ def _validate_minimax_h3_parameters(param_dict: dict, *, validate_paths: bool = 
     if focus_prob > 0 and (_to_int(param_dict.get("min_timestep")) > 0 or _to_int(param_dict.get("max_timestep"), 1000) < 1000):
         raise ValueError("h3_timestep_focus_prob does not compose with min_timestep/max_timestep; reset them to 0/1000.")
 
-    if task == "ref2va" and str(param_dict.get("dataset_config_mode") or "") == "Generate from Folder Structure":
-        raise ValueError(
-            "Ref2VA training requires a video_jsonl_file dataset (ordered references). Switch Dataset Configuration Mode "
-            "to 'Use TOML File' and supply a dataset TOML pointing at your Ref2VA JSONL."
-        )
+    if param_dict.get("use_control_images"):
+        _control_indices(param_dict)
 
     if _to_int(param_dict.get("network_dim"), 128) <= 0:
         raise ValueError("Network dimension (rank) must be >= 1.")
     if _to_int(param_dict.get("max_train_steps")) <= 0 and _to_int(param_dict.get("max_train_epochs")) <= 0:
         raise ValueError("Set max_train_epochs or max_train_steps to a value greater than 0.")
 
+    kinds = _validate_dataset_for_task(param_dict) if validate_paths else set()
     frames = _to_int(param_dict.get("dataset_num_frames"), 124)
-    if not bool(param_dict.get("allow_experimental_duration")) and frames < MINIMAX_H3_RELEASED_MIN_FRAMES:
+    if kinds != {"image"} and not bool(param_dict.get("allow_experimental_duration")) and frames < MINIMAX_H3_RELEASED_MIN_FRAMES:
         raise ValueError(
             f"Target frames {frames} is below the released minimum of {MINIMAX_H3_RELEASED_MIN_FRAMES} (5 s at 24 fps). "
             "Enable 'Allow Experimental Duration' to train on shorter clips."
@@ -778,7 +1036,10 @@ def _validate_minimax_h3_parameters(param_dict: dict, *, validate_paths: bool = 
 
 
 def _normalize_minimax_h3_parameters(parameters, *, validate_paths: bool = True):
-    param_dict = dict(parameters)
+    # Full Fine-Tuning: no quantized base, no frozen-weight block swap, fused AdaFactor rules (shared by every trainer)
+    param_dict, parameters, full_finetune = normalize_image_training_parameters(list(parameters))
+    if full_finetune and validate_paths and not param_dict.get("full_bf16", True):
+        raise ValueError("MiniMax H3 fine-tuning trains BF16 weights: turn Full BF16 on.")
 
     # Force the fixed network module.
     param_dict["network_module"] = "networks.lora_minimax_h3"
@@ -812,6 +1073,7 @@ def build_minimax_h3_cache_commands(param_dict: dict, *, python_cmd: str | None 
     gpu_ids = param_dict.get("gpu_ids")
     task = str(param_dict.get("task") or "t2va")
     teacher_matching = bool(param_dict.get("h3_teacher_matching"))
+    one_frame = "image" in minimax_h3_dataset_kinds(dataset_config)  # images train as single frames
 
     latent_command = None
     if bool(param_dict.get("cache_latents", True)):
@@ -819,8 +1081,11 @@ def build_minimax_h3_cache_commands(param_dict: dict, *, python_cmd: str | None 
         # forwards, so its latent caches must include the first/last condition latents
         # (--task fl2va). The ref teacher uses the cached target latents themselves as the
         # reference, so plain t2va caches suffice (fl2va caches also work).
-        teacher_conditions = str(param_dict.get("h3_teacher_conditions") or "first,last").strip() or "first,last"
-        latent_task = "fl2va" if (teacher_matching and task == "t2va" and teacher_conditions != "ref") else task
+        # The subject-reference teacher reads the item's own reference images (ref2va caches).
+        teacher_conditions = _teacher_conditions(param_dict)
+        latent_task = _dataset_task(param_dict)
+        if teacher_matching and task == "t2va" and teacher_conditions == "first,last":
+            latent_task = "fl2va"
         latent_command = [
             python_cmd,
             _trainer_script_path("minimax_h3_cache_latents.py"),
@@ -847,7 +1112,9 @@ def build_minimax_h3_cache_commands(param_dict: dict, *, python_cmd: str | None 
         if param_dict.get("allow_experimental_duration"):
             latent_command.append("--allow_experimental_duration")
         if param_dict.get("disable_mmap"):
-            latent_command.append("--disable_mmap")
+            latent_command.append("--disable_numpy_memmap")
+        if one_frame:
+            latent_command.append("--one_frame")
 
     text_command = None
     if bool(param_dict.get("cache_text_encoder_outputs", True)):
@@ -884,10 +1151,11 @@ def build_minimax_h3_cache_commands(param_dict: dict, *, python_cmd: str | None 
         if param_dict.get("nvfp4_scaled_mm"):
             text_command.append("--nvfp4_scaled_mm")
         if param_dict.get("disable_mmap"):
-            text_command.append("--disable_mmap")
+            text_command.append("--disable_numpy_memmap")
+        if one_frame:
+            text_command.append("--one_frame")
         if teacher_matching and task == "t2va":
-            teacher_conditions = str(param_dict.get("h3_teacher_conditions") or "first,last").strip() or "first,last"
-            text_command.extend(["--teacher_conditions", teacher_conditions])
+            text_command.extend(["--teacher_conditions", _teacher_conditions(param_dict)])
         if _guidance_loss_enabled(param_dict):
             uncond_path = _uncond_cache_path(param_dict)
             if uncond_path:
@@ -920,7 +1188,74 @@ def _run_config_parameters(param_dict: dict, parameters):
             for name, value in filtered
             if name not in ("h3_guidance_loss_scale", "h3_guidance_loss_scale_audio", "h3_guidance_loss_uncond_cache")
         ]
+
+    def put(key, value):
+        filtered[:] = [(name, current) for name, current in filtered if name != key] + [(key, value)]
+
+    kinds = minimax_h3_dataset_kinds(str(param_dict.get("dataset_config") or ""))
+    if "image" in kinds:
+        put("one_frame", True)
+        if kinds == {"image"}:
+            put("video_only", True)  # images carry a silent audio latent: there is no sound to supervise
+    if param_dict.get("disable_mmap"):
+        put("disable_numpy_memmap", True)  # the trainer's own name of the option
+    adapter = _training_adapter(param_dict)
+    if adapter:
+        # on the frozen base while training (merged into BF16, beside INT8 layers), left out of the training samples: the LoRA is used without it
+        put("base_weights", [os.path.abspath(adapter)])
+        put("base_weights_multiplier", [1.0])
+        put("base_weights_sample_multiplier", [0.0])
+    if is_full_fine_tuning(param_dict.get("training_mode")) and param_dict.get("block_swap_trainable_ring"):
+        # the ring streams the swapped blocks through pinned CPU copies: only with block swap, and it needs pinned memory
+        if _to_int(param_dict.get("blocks_to_swap")) == 0:
+            put("block_swap_trainable_ring", False)
+        else:
+            put("use_pinned_memory_for_block_swap", True)
     return filtered
+
+
+def _run_exclusions(param_dict: dict) -> list:
+    """GUI-only keys plus the settings of the training type that is not running."""
+    exclusions = MINIMAX_H3_RUN_EXCLUSIONS | {"file_path", "save_as", "headless", "print_only"}
+    exclusions |= training_mode_runtime_exclusions(param_dict.get("training_mode"))
+    if is_full_fine_tuning(param_dict.get("training_mode")):
+        exclusions |= {"convrot_int8", "convrot_int8_bwd", "training_adapter_path"}  # the ring size sets the trainable ring's too
+    else:
+        exclusions |= {"full_bf16", "adafactor_triton", "block_swap_trainable_ring"}
+    return sorted(exclusions)
+
+
+def _sample_frame_counts(param_dict: dict) -> list:
+    """The frame counts of a prompt line without its own --f: [1], [clip length], or both for "image and video"."""
+    clip = round_sample_frames_to_minimax_h3(_to_int(param_dict.get("sample_num_frames"), 124))
+    output = str(param_dict.get("h3_sample_output") or "auto").strip().lower()
+    if output == "auto":
+        images_only = minimax_h3_dataset_kinds(str(param_dict.get("dataset_config") or "")) == {"image"}
+        output = "image" if images_only else "video"
+    if output == "image":
+        return [1]
+    if output == "image and video":
+        return [1, clip] if clip != 1 else [1]
+    return [clip]
+
+
+_PROMPT_PATH_FLAG = re.compile(r"""(?P<flag>(?<!\S)--(?:i|ei|ci|ref|rj)(?:\s+|=))(?P<path>"[^"]*"|'[^']*'|\S+)""")
+
+
+def _absolute_prompt_paths(line: str, folder: str) -> str:
+    """The trainer resolves a prompt line's image paths from the prompt file's folder, and the enhanced copy lives in the
+    output folder: write existing relative paths out in full."""
+
+    def replace(match):
+        raw = match.group("path")
+        path = raw.strip("\"'")
+        candidate = os.path.join(folder, path)
+        if os.path.isabs(path) or not os.path.exists(candidate):
+            return match.group(0)
+        full = os.path.abspath(candidate).replace("\\", "/")
+        return match.group("flag") + (f'"{full}"' if raw[:1] in "\"'" or " " in full else full)
+
+    return _PROMPT_PATH_FLAG.sub(replace, line)
 
 
 def _enhance_sample_prompts(param_dict: dict, parameters):
@@ -928,6 +1263,8 @@ def _enhance_sample_prompts(param_dict: dict, parameters):
 
     MiniMax H3 sampling rejects negative prompts and CFG, so unlike other tabs no
     --l/--n flags are ever added. .json/.toml prompt files are passed through as-is.
+    An images-only run samples single frames; "image and video" writes the clip lines after all image lines, so a
+    line's number (the sample file names, the Best Checkpoint Finder) stays its number in the prompt file.
     """
     prompt_path = str(param_dict.get("sample_prompts") or "").strip()
     if not prompt_path or bool(param_dict.get("disable_prompt_enhancement")):
@@ -937,32 +1274,48 @@ def _enhance_sample_prompts(param_dict: dict, parameters):
 
     width = _to_int(param_dict.get("width"), 512)
     height = _to_int(param_dict.get("height"), 512)
-    frames = round_frames_to_minimax_h3(_to_int(param_dict.get("sample_num_frames"), 124))
     steps = _to_int(param_dict.get("sample_steps"), 30)
     seed = _to_int(param_dict.get("sample_seed"), 42)
+    frame_counts = _sample_frame_counts(param_dict)
+    prompt_folder = os.path.dirname(os.path.abspath(prompt_path))
 
-    def has_flag(line: str, flag: str) -> bool:
-        return re.search(rf"(?<!\S)--{re.escape(flag)}(?:\s+|=)", line, re.IGNORECASE) is not None
+    def flag_value(line: str, flag: str):
+        match = re.search(rf"(?<!\S)--{re.escape(flag)}(?:\s+|=)(\S+)", line, re.IGNORECASE)
+        return match.group(1) if match else None
 
-    enhanced_lines = []
-    with open(prompt_path, "r", encoding="utf-8") as handle:
+    def complete(line: str, frames: int) -> str:
+        if flag_value(line, "w") is None:
+            line += f" --w {width}"
+        if flag_value(line, "h") is None:
+            line += f" --h {height}"
+        if flag_value(line, "f") is None:
+            line += f" --f {frames}"
+        if flag_value(line, "s") is None:
+            line += f" --s {steps}"
+        if flag_value(line, "d") is None:
+            line += f" --d {seed}"
+        conditions = len(re.findall(r"(?<!\S)--(?:i|ei|ci)(?:\s+|=)", line))
+        if flag_value(line, "f") == "1" and conditions and flag_value(line, "of") is None:
+            # a single-frame edit needs its images' places on the time axis: the training dataset's own
+            indices = _control_indices(param_dict)
+            if len(indices) == conditions:
+                target = _to_int(param_dict.get("control_target_index"), 24)
+                line += f" --of target_index={target},control_index={';'.join(str(index) for index in indices)}"
+        return line
+
+    enhanced_lines, clip_lines = [], []
+    with open(prompt_path, "r", encoding="utf-8-sig") as handle:
         for raw_line in handle:
             line = raw_line.rstrip("\n")
             stripped = line.strip()
             if not stripped or stripped.startswith("#"):
                 enhanced_lines.append(line)
                 continue
-            if not has_flag(stripped, "w"):
-                stripped += f" --w {width}"
-            if not has_flag(stripped, "h"):
-                stripped += f" --h {height}"
-            if not has_flag(stripped, "f"):
-                stripped += f" --f {frames}"
-            if not has_flag(stripped, "s"):
-                stripped += f" --s {steps}"
-            if not has_flag(stripped, "d"):
-                stripped += f" --d {seed}"
-            enhanced_lines.append(stripped)
+            stripped = _absolute_prompt_paths(stripped, prompt_folder)
+            enhanced_lines.append(complete(stripped, frame_counts[0]))
+            if len(frame_counts) > 1 and flag_value(stripped, "f") is None:
+                clip_lines.append(complete(stripped, frame_counts[1]))
+    enhanced_lines.extend(clip_lines)
 
     output_dir = str(param_dict.get("output_dir") or "").strip()
     if not output_dir:
@@ -991,12 +1344,13 @@ def prepare_minimax_h3_workflow(
     if validate_paths:
         os.makedirs(str(param_dict["output_dir"]), exist_ok=True)
 
+    full_finetune = is_full_fine_tuning(param_dict.get("training_mode"))
     run_parameters = _run_config_parameters(param_dict, parameters)
     SaveConfigFileToRun(
         parameters=run_parameters,
         file_path=config_path,
-        exclusion=sorted(MINIMAX_H3_RUN_EXCLUSIONS | {"file_path", "save_as", "headless", "print_only"}),
-        mandatory_keys=["dataset_config", "dit", "output_dir", "output_name", "network_module", "task"],
+        exclusion=_run_exclusions(param_dict),
+        mandatory_keys=["dataset_config", "dit", "output_dir", "output_name", "task"] + ([] if full_finetune else ["network_module"]),
     )
 
     latent_command, text_command = build_minimax_h3_cache_commands(param_dict, python_cmd=python_cmd)
@@ -1017,7 +1371,10 @@ def prepare_minimax_h3_workflow(
         mixed_precision=param_dict.get("mixed_precision"),
         extra_accelerate_launch_args=param_dict.get("extra_accelerate_launch_args"),
     )
-    train_command.extend([_trainer_script_path("minimax_h3_train_network.py"), "--config_file", config_path])
+    script = "minimax_h3_train.py" if full_finetune else "minimax_h3_train_network.py"
+    train_command.extend([_trainer_script_path(script), "--config_file", config_path])
+    if full_finetune and not param_dict.get("fused_backward_pass"):
+        train_command.append("--no-fused_backward_pass")  # on by default there, and a False is left out of the run TOML
 
     additional = str(param_dict.get("additional_parameters") or "").strip()
     debug = {
@@ -1096,6 +1453,11 @@ def _create_minimax_h3_dataset_config(param_dict: dict) -> tuple:
         frame_sample=_to_int(param_dict.get("dataset_frame_sample"), 1),
         max_frames=_to_int(param_dict.get("dataset_max_frames"), MINIMAX_H3_RELEASED_MAX_FRAMES),
         allow_experimental_duration=bool(param_dict.get("allow_experimental_duration", False)),
+        task=_dataset_task(param_dict),
+        use_control_images=bool(param_dict.get("use_control_images", False)),
+        control_directory_name=str(param_dict.get("control_directory_name") or "control_images"),
+        control_image_indices=_control_indices(param_dict),
+        control_target_index=_to_int(param_dict.get("control_target_index"), 24),
     )
 
     output_dir = str(param_dict.get("output_dir") or "").strip() or parent_folder
@@ -1227,7 +1589,10 @@ def _config_value_for_component(key: str, value, default):
         return text if text in ("bf16", "int8") else "bf16"
     if key == "h3_teacher_conditions":
         text = str(value or "first,last").strip()
-        return text if text in ("first,last", "ref") else "first,last"
+        return text if text in MINIMAX_H3_TEACHER_CONDITIONS else "first,last"
+    if key == "h3_sample_output":
+        text = str(value or "auto").strip().lower()
+        return text if text in MINIMAX_H3_SAMPLE_OUTPUTS else "auto"
     if isinstance(value, list):
         if key in {"optimizer_args", "lr_scheduler_args", "network_args"}:
             return " ".join(str(item) for item in value)
@@ -1255,6 +1620,12 @@ def open_minimax_h3_configuration(ask_for_file: bool, file_path: str, parameters
             data = toml.load(handle)
         values = []
         for key, default in parameters:
+            if key == "training_mode":  # Guardrail 2: older files (LoRA only) carry no training_mode
+                values.append(infer_training_mode_from_loaded_config(data))
+                continue
+            if key in MINIMAX_H3_ADDED_KEYS and key not in data:
+                values.append(MINIMAX_H3_DEFAULTS[key])
+                continue
             value = resolve_portable_model_value(key, data.get(key, default))
             values.append(_config_value_for_component(key, value, default))
         message = f"Configuration loaded: {os.path.basename(file_path)}"
@@ -1310,8 +1681,8 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
         return component
 
     gr.Markdown(
-        "Train LoRA models for **MiniMax H3** text-to-video-with-audio (T2VA), first/last-frame (FL2VA), and "
-        "reference-to-video (Ref2VA). Video is 24 fps; width/height are 32 px steps; valid frame counts are 17n+5 "
+        "Train LoRA models or fine-tune **MiniMax H3** on **clips with sound, on images only, or on both together**: "
+        "text-to-video-with-audio (T2VA), first/last-frame (FL2VA) and references (Ref2VA). Video is 24 fps; width/height are 32 px steps; valid frame counts are 17n+5 "
         "(released range **124-345** frames = 5-15 s; shorter clips need 'Allow Experimental Duration'). "
         "Dataset batch size is fixed to 1 by the architecture - use gradient accumulation instead. "
         "Pruned ConvRot INT8 checkpoints (~21 GB) and the NVFP4 text encoder are auto-detected: no extra flags needed."
@@ -1358,14 +1729,23 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
         open=True,
     ):
         with gr.Row():
+            training_mode = reg(
+                "training_mode",
+                gr.Radio(
+                    label="Training Mode",
+                    choices=TRAINING_MODE_CHOICES,
+                    value=get_value("training_mode"),
+                    info="LoRA Training trains a small file for the frozen model. Full Fine-Tuning trains the BF16 transformer itself and saves a full model.",
+                ),
+            )
             task = reg(
                 "task",
                 gr.Dropdown(
                     label="Training Task",
                     choices=["t2va", "fl2va", "ref2va"],
                     value=get_value("task"),
-                    info="t2va = text-to-video+audio, fl2va = first/last-frame conditioning, ref2va = ordered JSONL references. "
-                    "t2va and fl2va use the FL2VA transformer; ref2va needs the Ref2VA transformer and a JSONL dataset.",
+                    info="t2va = from the caption (clips and plain images), fl2va = first/last frame, or images edited from a control image, "
+                    "ref2va = references. t2va and fl2va use the FL2VA transformer; ref2va needs the Ref2VA transformer.",
                 ),
             )
         with gr.Row():
@@ -1380,6 +1760,19 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
             )
             dit_button = gr.Button("📂", size="sm", scale=0, min_width=60, elem_classes=["mbtn", "mbtn-blue"], visible=(not headless))
             dit_button.click(get_file_path, inputs=[dit], outputs=[dit], show_progress=False)
+        with gr.Row():
+            training_adapter_path = reg(
+                "training_adapter_path",
+                gr.Textbox(
+                    label="Training Adapter Path",
+                    placeholder="Optional: path to minimax_h3_training_adapter_v3.safetensors",
+                    value=get_value("training_adapter_path"),
+                    info="LoRA training only, recommended for photos. Replaces the guidance loss (no extra forward pass) and is left out of the "
+                    "samples and of the saved LoRA. Works with the BF16 and the INT8 DiT. Use the ref2va adapter with the Ref2VA model.",
+                ),
+            )
+            adapter_button = gr.Button("📂", size="sm", scale=0, min_width=60, elem_classes=["mbtn", "mbtn-violet"], visible=(not headless))
+            adapter_button.click(get_file_path, inputs=[training_adapter_path], outputs=[training_adapter_path], show_progress=False)
         with gr.Row():
             text_encoder = reg(
                 "text_encoder",
@@ -1550,6 +1943,40 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
             )
 
     with tracked_panel(
+        "Full Fine-Tuning Settings",
+        keywords="full fine-tuning finetune bf16 fused adafactor triton ring save",
+        open=False,
+    ):
+        gr.Markdown(
+            "Used only with **Training Mode = Full Fine-Tuning**, which trains the BF16 transformer (choose "
+            "`minimax_h3_fl2va_pruned_bf16.safetensors`) and saves a complete ~40 GB model each time."
+        )
+        with gr.Row():
+            full_bf16 = reg(
+                "full_bf16",
+                gr.Checkbox(label="Full BF16", value=get_value("full_bf16"), info="Train and update BF16 weights (required for fine-tuning H3)."),
+            )
+            fused_backward_pass = reg(
+                "fused_backward_pass",
+                gr.Checkbox(label="Fused Backward Pass", value=get_value("fused_backward_pass"),
+                            info="AdaFactor updates each tensor during the backward pass and frees its gradient. Required with block swap."),
+            )
+            adafactor_triton = reg(
+                "adafactor_triton",
+                gr.Checkbox(label="Triton Adafactor", value=get_value("adafactor_triton"),
+                            info="Faster AdaFactor updates with less VRAM (needs Triton; falls back to the standard update)."),
+            )
+            block_swap_trainable_ring = reg(
+                "block_swap_trainable_ring",
+                gr.Checkbox(label="Trainable Block-Swap Ring", value=get_value("block_swap_trainable_ring"),
+                            info="Fastest block swap for fine-tuning: swapped blocks stream through GPU buffers from pinned CPU copies (only with Blocks to Swap > 0)."),
+            )
+            mem_eff_save = reg(
+                "mem_eff_save",
+                gr.Checkbox(label="Memory Efficient Save", value=get_value("mem_eff_save"), info="Write the model tensor by tensor instead of copying it to RAM first."),
+            )
+
+    with tracked_panel(
         "Dataset Settings",
         keywords="dataset config folder resolution caption batch bucket frames video image jsonl toml",
         open=True,
@@ -1561,7 +1988,7 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
                     label="Dataset Configuration Mode",
                     choices=["Generate from Folder Structure", "Use TOML File"],
                     value=get_value("dataset_config_mode"),
-                    info="Generate a dataset TOML from a parent folder of video subfolders, or supply your own TOML. Ref2VA requires a TOML with video_jsonl_file.",
+                    info="Generate a dataset TOML from a parent folder of image and/or video subfolders, or supply your own TOML. Ref2VA clips need a TOML with video_jsonl_file.",
                 ),
             )
         with gr.Group() as dataset_generation_group:
@@ -1570,10 +1997,10 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
                     "parent_folder_path",
                     gr.Textbox(
                         label="Parent Folder Path",
-                        placeholder="Folder containing subfolders of videos (e.g. 1_mydataset)",
+                        placeholder="Folder containing subfolders of images and/or videos (e.g. 1_mydataset)",
                         value=get_value("parent_folder_path"),
-                        info="Each subfolder becomes a dataset. Prefix with repeats like '3_name'. Captions are .txt files next to the videos. "
-                        "Audio comes from the video track, a same-stem .wav/.flac sidecar, or silence.",
+                        info="Each subfolder becomes a dataset and may hold images, clips or both. Prefix with repeats like '3_name'. Captions are "
+                        ".txt files next to them. Images train as single frames without sound; a clip's sound comes from its track or a same-stem .wav/.flac.",
                     ),
                 )
                 parent_folder_button = gr.Button("📂", size="sm", scale=0, min_width=60, elem_classes=["mbtn", "mbtn-pink"], visible=(not headless))
@@ -1621,10 +2048,10 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
                 create_missing_captions = reg(
                     "create_missing_captions",
                     gr.Checkbox(label="Create Missing Captions", value=get_value("create_missing_captions"),
-                                info="Create caption files for videos without one."),
+                                info="Create caption files for images and videos without one."),
                 )
             gr.Markdown(
-                "**🎬 Video Frame Settings** — MiniMax H3 frame counts must be 17n+5 (5, 22, 39, ..., 107, **124**, 141, ..., 345). "
+                "**🎬 Video Frame Settings** (clips only, images need none) — MiniMax H3 frame counts must be 17n+5 (5, 22, 39, ..., 107, **124**, 141, ..., 345). "
                 "Released training range is 124-345 frames (5-15 s at 24 fps); shorter needs 'Allow Experimental Duration'. "
                 "All videos are normalized to 24 fps from their timestamps automatically."
             )
@@ -1667,6 +2094,32 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
                         info="Bypass the released 5-15 s duration check during latent caching (e.g. 39-frame smoke tests). Frame geometry (17n+5) still applies.",
                     ),
                 )
+            gr.Markdown(
+                "**🖼️ Control and reference images** (images only) — with task fl2va each image is trained as an edit of its control image; "
+                "with task ref2va the control images are references of the subject. Name them like their target: `photo.png` or `photo_0.png`, `photo_1.png`."
+            )
+            with gr.Row():
+                use_control_images = reg(
+                    "use_control_images",
+                    gr.Checkbox(label="Use Control Images", value=get_value("use_control_images"),
+                                info="Read each image's control or reference image(s) from the control folder. Needs task fl2va or ref2va."),
+                )
+                control_directory_name = reg(
+                    "control_directory_name",
+                    gr.Textbox(label="Control Folder Name", value=get_value("control_directory_name"),
+                               info="Folder with the control images inside each training folder."),
+                )
+                control_image_indices = reg(
+                    "control_image_indices",
+                    gr.Textbox(label="Control Image Frame(s)", value=get_value("control_image_indices"),
+                               info="fl2va: the frame each control image stands for on H3's 24 fps time axis, one number per control image (0 or 0, 48)."),
+                )
+                control_target_index = reg(
+                    "control_target_index",
+                    gr.Number(label="Target Image Frame", value=get_value("control_target_index"), precision=0, minimum=0,
+                              info="fl2va: the frame of the trained image. 24 = one second after a control at 0; the same frame trains copying."),
+                )
+            with gr.Row():
                 generate_toml_button = gr.Button("🛠️ Generate Dataset Config", variant="secondary", elem_classes=["mbtn", "mbtn-orange"])
         with gr.Row():
             dataset_config = reg(
@@ -1703,7 +2156,7 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
                 gr.Checkbox(
                     label="Video only (disable audio supervision)",
                     value=get_value("video_only"),
-                    info="Audio loss weight 0 for all samples. Audio output of the trained LoRA becomes unconstrained.",
+                    info="Audio loss weight 0 for all samples. Audio output of the trained LoRA becomes unconstrained. Set automatically for a dataset of images only.",
                 ),
             )
             audio_loss_weight = reg(
@@ -1871,7 +2324,7 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
                 "h3_teacher_conditions",
                 gr.Dropdown(
                     label="Teacher Conditions",
-                    choices=["first,last", "ref"],
+                    choices=MINIMAX_H3_TEACHER_CONDITIONS,
                     value=get_value("h3_teacher_conditions"),
                     info="first,last = FL2VA endpoint teacher (latent caches auto-switch to fl2va; audio stays a preservation anchor). "
                     "ref = Ref2VA teacher on the training clip itself: complete information at every sigma, 3-5x lower teaching-band floor, "
@@ -2154,7 +2607,7 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
             output_dir_button.click(get_folder_path, inputs=[output_dir], outputs=[output_dir], show_progress=False)
             output_name = reg(
                 "output_name",
-                gr.Textbox(label="Output Name", value=get_value("output_name"), info="Base filename for saved LoRA checkpoints."),
+                gr.Textbox(label="Output Name", value=get_value("output_name"), info="Base filename for saved checkpoints."),
             )
         with gr.Row():
             save_every_n_epochs = reg(
@@ -2239,10 +2692,15 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
         with gr.Row():
             width = reg("width", gr.Number(label="Sample Width", value=get_value("width"), precision=0, minimum=64, step=32))
             height = reg("height", gr.Number(label="Sample Height", value=get_value("height"), precision=0, minimum=64, step=32))
+            h3_sample_output = reg(
+                "h3_sample_output",
+                gr.Dropdown(label="Sample Output", choices=MINIMAX_H3_SAMPLE_OUTPUTS, value=get_value("h3_sample_output"),
+                            info="auto = images for a dataset of images only, clips otherwise. A prompt line with its own --f keeps it."),
+            )
             sample_num_frames = reg(
                 "sample_num_frames",
-                gr.Number(label="Sample Frames", value=get_value("sample_num_frames"), precision=0, minimum=5,
-                          info="17n+5 values (124 = 5 s). Rounded down automatically."),
+                gr.Number(label="Sample Frames", value=get_value("sample_num_frames"), precision=0, minimum=1,
+                          info="Length of a sampled clip: 17n+5 values (124 = 5 s), rounded down automatically. 1 = a single image."),
             )
             sample_steps = reg(
                 "sample_steps",
@@ -2366,9 +2824,52 @@ def minimax_h3_lora_tab(headless=False, config: GUIConfig = {}):
         show_progress=False,
     )
     sample_num_frames.blur(
-        fn=lambda frames: round_frames_to_minimax_h3(frames),
+        fn=round_sample_frames_to_minimax_h3,
         inputs=[sample_num_frames],
         outputs=[sample_num_frames],
+        show_progress=False,
+    )
+
+    # Switching the training type by hand applies its recipe (a loaded file sets its own values: .input, not .change).
+    recipe_keys = list(MINIMAX_H3_FULL_RECIPE)
+    task.input(
+        fn=lambda *current: [files_for_task(*current).get(key, value) for key, value in zip(("dit", "training_adapter_path"), current[1:])],
+        inputs=[task, dit, training_adapter_path],
+        outputs=[dit, training_adapter_path],
+        show_progress=False,
+    )
+    dit_keys = ["dit", "task", "sample_steps", "training_adapter_path"]
+
+    def follow_dit(*current):
+        values = dict(zip(dit_keys, current))
+        values.update(settings_for_dit(values))
+        return [values[key] for key in dit_keys[1:]]
+
+    dit.input(
+        fn=follow_dit,
+        inputs=[registration_map[key] for key in dit_keys],
+        outputs=[registration_map[key] for key in dit_keys[1:]],
+        show_progress=False,
+    )
+    adapter_keys = ["training_adapter_path", "h3_guidance_loss_scale", "h3_teacher_matching"]
+
+    def follow_adapter(*current):
+        values = dict(zip(adapter_keys, current))
+        values.update(files_for_adapter(values))
+        return [values[key] for key in adapter_keys[1:]]
+
+    training_adapter_path.input(
+        fn=follow_adapter,
+        inputs=[registration_map[key] for key in adapter_keys],
+        outputs=[registration_map[key] for key in adapter_keys[1:]],
+        show_progress=False,
+    )
+    training_mode.input(
+        fn=lambda mode: [
+            (MINIMAX_H3_FULL_RECIPE if is_full_fine_tuning(mode) else MINIMAX_H3_DEFAULTS)[key] for key in recipe_keys
+        ],
+        inputs=[training_mode],
+        outputs=[registration_map[key] for key in recipe_keys],
         show_progress=False,
     )
 

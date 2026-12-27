@@ -545,6 +545,62 @@ MODEL_HINTS: dict[str, dict] = {
         "vram": "One reference per target at 1024 px, rank 128: BF16 25.1 GB without block swap (32 GB), 22.1 GB with block swap 12 and 14.3 GB with block swap 38, both H2D-only (24 / 16 GB); INT8 17.4 GB without block swap (24 and 32 GB), 14.3 GB with block swap 23, H2D-only (16 GB) and 10.2 GB with activation CPU offload (12 GB); 8.3 and 6.4 GB on 10 and 8 GB (INT8); nothing fits 6 GB.",
         "dataset": "1024x1024 target images with same-name .txt captions (the edit instruction) plus one reference per target in control_images (photo_0.png).",
     },
+    "minimax_h3_image": {
+        "about": (
+            "MiniMax H3 Image, a text-to-image model distilled to 6 steps without CFG: the MiniMax H3 DiT (50 blocks) without its audio "
+            "stream, the Qwen3-VL 32B text encoder and its own image VAE (LoRA or full fine-tuning); editing LoRAs train in the "
+            "MiniMax H3 Image Edit card."
+        ),
+        "all": [
+            "The model is made for large images (4 megapixels and more), so use sharp, high-resolution training images; image sides are multiples of 32.",
+            "Training draws only the model's six sampling sigmas (1.0, 0.968, 0.888, 0.75, 0.533, 0.232), each through its own output head; timestep sampling, flow shift and weighting have no effect.",
+            "Keep the Training Adapter (minimax_h3_image_training_adapter_v1): it undoes the distillation while training and is left out of the training samples and of the saved file.",
+            "Training samples run the released recipe, 6 steps without CFG; a negative prompt has no effect.",
+            "The Qwen3-VL 32B text encoder is the MiniMax H3 file (NVFP4, or INT8 ConvRot for the closest match to BF16); Text Encoder Layers to Stream = 50 encodes captions with the least VRAM.",
+            "One image per step: the dataset batch size stays 1, raise Gradient Accumulation Steps for a larger effective batch.",
+            "Up to 48 blocks can be swapped; two of the 50 blocks always stay on the GPU.",
+        ],
+        "lora": [
+            "Presets: DoRA rank 128 at 1024 px (rank 64 on 10 GB, rank 32 at 896 px on 8 GB), AdaFactor LR 1e-4, 35 epochs with a save and samples every 5. VRAM figures marked as estimated in the names were not measured.",
+            "Aim at about 450 steps, not at a number of epochs: 13 photos needed 35 epochs in the one test run, where a person was learned at LR 1e-4 between step 270 and 455. For 30 photos take 15 epochs. Pick the checkpoint by its samples.",
+            "In that run every caption was only the trigger word, and the person's glasses, beard and shirt also appeared on \"a man\" without the trigger word.",
+            "The presets use the INT8 ConvRot DiT with the training adapter beside it. The BF16 DiT works too: ConvRot INT8 Base quantizes it while loading, after the adapter is merged.",
+            "The LoRA covers the attention and MLP layers of the DiT blocks and leaves the timestep (AdaLN) projections out; it loads on the BF16 and the INT8 DiT in ComfyUI.",
+            "At 1536 px each step takes more than twice as long and about 2 GB more VRAM (estimate): raise Blocks to Swap by 5 or 6.",
+        ],
+        "full": [
+            "Presets: every trained DiT weight in BF16 with fused-backward AdaFactor at LR 1e-5 (Triton kernels), 1024 px, 200 epochs. The rate and the length are the app's usual ones, not tuned on this model: in a 20-step test a prompt unrelated to the photos already got another background, so compare early samples and saves. The VRAM figures are estimates.",
+            "Fine-tuning needs the BF16 DiT (its own download); the timestep table and the AdaLN projections stay as released, and all six output heads train together.",
+            "The fine-tuned DiT is saved in the released layout (about 40 GB on disk per checkpoint, one every 50 epochs), so it loads as the DiT for more training and in ComfyUI.",
+        ],
+        "vram": {
+            "lora": "Peak VRAM at 1024 px (8 GB: 896 px), measured: 32 GB GPUs 26.4 GB (block swap 0), 16 GB GPUs 13.6 GB (block swap 37). Estimates: 24 GB GPUs 21.7 GB (block swap 15), 12 GB GPUs 9.8 GB (block swap 48), 10 GB GPUs 7.8 GB (block swap 48), 8 GB GPUs 6.1 GB (block swap 48). Nothing fits 6 GB.",
+            "full": "Estimates at 1024 px: 32 GB GPUs 29.2 GB (block swap 15), 24 GB GPUs 21.3 GB (block swap 26), 16 GB GPUs 13.4 GB (block swap 37), 12 GB GPUs 9.8 GB (block swap 42), 10 GB GPUs 7.7 GB (block swap 45), 8 GB GPUs 5.5 GB (block swap 48); nothing fits 6 GB. 64 GB of system RAM at least, 96 GB recommended.",
+        },
+        "dataset": "High-resolution images in folders like 1_name with same-name .txt captions.",
+    },
+    "minimax_h3_image_edit": {
+        "about": (
+            "MiniMax H3 Image editing LoRAs: the model learns an edit from each target image (the result) and its reference images "
+            "(the source), given to the DiT as clean latents and to Qwen3-VL as pictures (LoRA training only)."
+        ),
+        "all": [
+            "Every dataset folder needs a control_images sub-folder with each target's reference: photo.png -> control_images/photo_0.png (more references: photo_1.png ...); the tab refuses to start without it.",
+            "A caption is the edit instruction. Qwen3-VL reads every reference in front of it as Picture 1, Picture 2 ...; name them that way when a target has several.",
+            "Each reference keeps its own shape: its short edge is at least 1024 px (smaller ones are enlarged) and is capped by the training resolution, up to 2048 px.",
+            "Keep the Training Adapter (minimax_h3_image_training_adapter_v1): it undoes the 6-step distillation while training and is left out of the training samples and of the saved LoRA.",
+            "Sample prompts take their reference images with --ci (one per reference, in order); samples run 6 steps without CFG.",
+            "One image per step: the dataset batch size stays 1, raise Gradient Accumulation Steps for a larger effective batch.",
+            "Up to 48 blocks can be swapped; two of the 50 blocks always stay on the GPU.",
+        ],
+        "lora": [
+            "Presets: DoRA rank 128 at 1024 px (rank 64 on 10 GB), AdaFactor LR 1e-4, 35 epochs with a save and samples every 5. The learning settings come from a text-to-image run; a 144-step editing run with 6 pairs trained without problems and its samples stayed clean.",
+            "Each reference adds its latent tokens and about as many vision tokens to the sequence, so editing needs more VRAM than text-to-image, and more with every further or larger reference: raise Blocks to Swap.",
+            "The presets use the INT8 ConvRot DiT with the training adapter beside it. The BF16 DiT works too: ConvRot INT8 Base quantizes it while loading, after the adapter is merged.",
+        ],
+        "vram": "Peak VRAM with one 1024 px reference per target, measured: 32 GB GPUs 27.9 GB (block swap 6), 10 GB GPUs 7.8 GB (block swap 48). Estimates: 24 GB GPUs 21.9 GB (block swap 23), 16 GB GPUs 13.8 GB (block swap 46), 12 GB GPUs 9.8 GB (block swap 48). Nothing fits 8 GB or less.",
+        "dataset": "High-resolution target images with same-name .txt captions (the edit instruction) plus each target's reference in control_images (photo_0.png).",
+    },
     "anima": {
         "about": (
             "CircleStone Labs Anima, a 2B anime and illustration text-to-image DiT (NVIDIA Cosmos-Predict2 with an LLM adapter) "
@@ -571,6 +627,34 @@ MODEL_HINTS: dict[str, dict] = {
         "vram": {
             "lora": "LoRA at 1024 px, rank 128: 7.4 GB without block swap (10-32 GB), 6.4 GB with block swap 10 and 4.3 GB with block swap 26, both H2D-only (8 / 6 GB); INT8 5.9 GB without block swap (8-32 GB), 4.4 GB with block swap 22, H2D-only (6 GB).",
             "full": "Fine-tuning at 1024 px: 5.9 GB without block swap (8-32 GB), 4.4 GB with block swap 12 (6 GB).",
+        },
+        "dataset": "1024x1024 images in folders like 1_name with same-name .txt captions (tags, natural language or both).",
+    },
+    "anima_29b": {
+        "about": (
+            "Anima 2.9B (Gazingstars123, preview v1): Anima-Base grown from 28 to 40 transformer blocks, whose new blocks were trained "
+            "on 1.7M newer anime and illustration images. The same Qwen3-0.6B text encoder and Qwen-Image VAE as Anima."
+        ),
+        "all": [
+            "A LoRA fits the size it was trained on: the 40 blocks are numbered differently from Anima's 28, so train on Anima 2.9B for Anima 2.9B and its fine-tunes, and on the Anima card for Anima-Base, Aesthetic and Turbo.",
+            "Fine-tunes with the same 40 blocks (Anima-Gem-2.9B) train too: choose the file as the DiT.",
+            "Captions as for Anima: danbooru-style tags, natural language or both. The model card asks for detailed prompts; this model saw no score tags in training.",
+            "The LLM adapter between the text encoder and the DiT stays frozen, as on the Anima card.",
+            "Up to 38 blocks can be swapped; two blocks always stay on the GPU.",
+        ],
+        "lora": [
+            "LoRA presets: DoRA rank 128, AdaFactor LR 5e-5, 1024 px, 200 epochs, a checkpoint every 25 epochs. These learning settings are Anima's, taken over as estimates; only the VRAM fit was measured on Anima 2.9B.",
+            "BF16 trains without block swap from 12 GB; 10 GB streams 13 blocks and 8 GB 26 blocks H2D-only at about the same speed (1.7-1.9 s/step on an RTX 5090); 6 GB swaps 38 blocks with activation CPU offload (about 3.6 s/step).",
+            "The _INT8 presets use ConvRot INT8 Base, which quantizes the DiT's block projections while loading: about 2 GB less VRAM without block swap, so 10 GB needs none, but no faster steps than BF16 (1.8-1.9 s/step; 6 GB about 3.4 s/step). The optional INT8 ConvRot DiT file also has its modulation layers in INT8.",
+        ],
+        "full": [
+            "Fine-tuning presets: every DiT weight in BF16 with fused-backward AdaFactor at LR 2e-6 (as for Anima, where 1e-5 turned samples blurry), 1024 px, 200 epochs, a checkpoint every 25 epochs. These learning settings are Anima's, taken over as estimates; only the VRAM fit was measured on Anima 2.9B.",
+            "They train without block swap from 10 GB (0.79 s/step on an RTX 5090); 8 GB swaps 9 blocks (0.93 s/step) and 6 GB 24 blocks (1.12 s/step).",
+            "The fine-tuned DiT is saved in the released 40-block layout, so it loads as the DiT for more training and in ComfyUI.",
+        ],
+        "vram": {
+            "lora": "LoRA at 1024 px, rank 128: 9.5 GB without block swap (12-32 GB), 8.1 GB with block swap 13 and 6.4 GB with block swap 26, both H2D-only (10 / 8 GB), 4.3 GB with block swap 38 and activation CPU offload (6 GB). INT8: 7.4 GB without block swap (10-32 GB), 6.3 GB with block swap 14 (8 GB), 4.2 GB with block swap 38 and activation CPU offload (6 GB).",
+            "full": "Fine-tuning at 1024 px: 7.5 GB without block swap (10-32 GB), 6.3 GB with block swap 9 (8 GB), 4.3 GB with block swap 24 (6 GB).",
         },
         "dataset": "1024x1024 images in folders like 1_name with same-name .txt captions (tags, natural language or both).",
     },
@@ -622,6 +706,7 @@ MODEL_HINTS: dict[str, dict] = {
             "Text-to-Image presets train only the low-noise T2V DiT (high-noise path empty) for image LoRAs.",
             "Image datasets work well with Wan 2.2 and the presets were measured on images; video clips need more VRAM.",
             "FP8_Scaled_Low_RAM presets use FP8 Scaled weights; the picker prefers the regular BF16 preset of a tier.",
+            "ConvRot INT8 quantizes the BF16 DiT files (both models) while loading: half the weight memory of BF16; turn FP8 off for it.",
         ],
         "vram": "Presets from 8 GB (6 GB for T2I) up to 192 GB; 24 GB: 21.5 GB in BF16 with block swap 31 or 22.2 GB with FP8 Scaled; max swap 38.",
         "dataset": "960x960 images, 16 fps videos with 4n+1 frames (81 = about 5 s), or both (a folder with images and videos trains both), each with a same-name .txt caption.",
@@ -639,6 +724,7 @@ MODEL_HINTS: dict[str, dict] = {
             "T2V 14B presets: rank 128, AdaFactor LR 6e-5, 960x960, sigma timesteps, flow shift 5, 200 epochs, a checkpoint every 10.",
             "The presets were measured on image datasets; video clips need more VRAM than the listed peaks.",
             "10 GB and 8 GB tiers drop to rank 64 / 32 with activation CPU offload (8 GB also trains at 512 px).",
+            "ConvRot INT8 quantizes the BF16 DiT file while loading: half the weight memory of BF16; turn FP8 off for it.",
         ],
         "vram": "T2V 14B: 29.2 GB with block swap 9 on 32 GB down to 4.9 GB (512 px, rank 32, block swap 38) on 8 GB.",
         "dataset": "Images, 16 fps videos or both at 960x960 (or 1280x720 / 720x1280), 4n+1 frames (81 = about 5 s), each with a same-name .txt caption; image-only folders work too.",
@@ -700,21 +786,34 @@ MODEL_HINTS: dict[str, dict] = {
         "dataset": "Images (1-frame samples), videos or both at 768x512 in 32 px steps, 8k+1 frames (rounded down; presets: 33) resampled to 25 fps, .txt captions; Audio + Video uses each folder's videos and needs their sound described.",
     },
     "minimax_h3": {
-        "about": "MiniMax H3, a CFG-distilled joint video+audio model, with LoRAs for text-to-video-with-audio (T2VA), first/last-frame (FL2VA) and reference (Ref2VA).",
+        "about": "MiniMax H3, a CFG-distilled joint video+audio model, trained on clips with sound, on images only or on both: text-to-video-with-audio (T2VA), first/last-frame (FL2VA) and references (Ref2VA).",
         "all": [
             "Frame counts must be 17n+5 (other counts are rounded down); the released range is 124-345 frames (5-15 s at 24 fps), shorter needs Allow Experimental Duration.",
             "Dataset batch size is fixed to 1 by the architecture; raise gradient accumulation instead.",
             "FP8 is not supported; pre-quantized ConvRot INT8 checkpoints are detected automatically, so leave the ConvRot INT8 box off for them.",
-            "T2VA and FL2VA use the FL2VA transformer; Ref2VA needs the Ref2VA transformer and a JSONL dataset via Use TOML File.",
+            "T2VA and FL2VA use the FL2VA transformer; Ref2VA needs the Ref2VA transformer, and its clips a JSONL dataset via Use TOML File.",
+            "Images train as single frames and never touch the audio loss, so image and clip folders can share one run; an images-only run samples images (Sample Output changes that).",
+            "Image editing: task fl2va with Use Control Images trains each image as an edit of its control image; task ref2va uses the control images as references.",
         ],
         "lora": [
-            "Keep the guidance loss on (scale 4.0): it stops the CFG-distilled base from washing out, at about 50% more step time.",
+            "The CFG-distilled base washes out without help. For photos use the Training Adapter (the Images presets set it): with our 13 photos its samples were cleaner and closer to the prompt than the guidance loss's, at the same VRAM. It works with the INT8 and the BF16 transformer and is left out of the samples and of the saved LoRA.",
+            "The guidance loss (scale 4.0) needs no extra file: use it for a transformer without its own training adapter; it is the default for clips, because the adapter was compared for photos only. Only one of the two can be on.",
+            "Save every few epochs and pick the checkpoint by its samples: likeness can peak before the last save.",
             "Presets: rank 128, AdamW8bit LR 1e-4, max grad norm 1.0, 124 frames, 200 epochs, a checkpoint every 25 epochs; 12 and 10 GB drop to rank 64 with activation CPU offload.",
             "Clips with an audio track or a same-stem .wav also train audio; a video-only LoRA can degrade H3's audio quality.",
             "Teacher matching (T2VA only) replaces the guidance loss; the two cannot be enabled together.",
         ],
-        "vram": "At 124 frames: 512 px on 32 GB (30 GB peak), 384 px on 24 GB (21.7 GB), 256 px on 16 GB (14.4 GB) with H2D-only block swap; 256 px at rank 64 on 12 and 10 GB (9.5 and 8.4 GB, block swap 45 and 48); up to 48 of 50 blocks swap; 64 GB system RAM recommended.",
-        "dataset": "Videos only (image folders are skipped), 17n+5 frames (default 124), sides in 32 px steps, normalized to 24 fps, one .txt caption per clip.",
+        "full": [
+            "Full fine-tuning trains the BF16 transformer itself (choose the pruned BF16 file; INT8 files are refused) with fused AdaFactor and max grad norm 0; each save is a full model (about 40 GB).",
+            "Presets (photos only, no clips): 48 GB down to 8 GB, 1024 px (768 px on 8 GB), LR 1e-5, 40 epochs; all peaks are estimates calculated from one measured run (30 swapped blocks). Clips need much more VRAM and have no fine-tuning presets.",
+            "Keep the guidance loss on: the training adapter and teacher matching are LoRA-only.",
+            "With block swap, keep the Trainable Block-Swap Ring on; it holds the swapped blocks in pinned system RAM (96 GB RAM recommended).",
+        ],
+        "vram": {
+            "lora": "At 124 frames: 512 px on 32 GB (30 GB peak), 384 px on 24 GB (21.7 GB), 256 px on 16 GB (14.4 GB) with H2D-only block swap; 256 px at rank 64 on 12 and 10 GB (9.5 and 8.4 GB, block swap 45 and 48); up to 48 of 50 blocks swap; 64 GB system RAM recommended. Photos-only presets (_Images): 32 GB (27.6 GB) down to 8 GB (640 px, rank 16, block swap 48).",
+            "full": "Estimates for photos only at 1024 px (768 px on 8 GB): 48 GB 40.8 GB (block swap 0), 32 GB 30 GB (15), 24 GB 21.4 GB (27), 16 GB 13.5 GB (38), 12 GB 9.9 GB (43), 10 GB 7.7 GB (46), 8 GB 5.5 GB (48) on the Trainable Block-Swap Ring; up to 48 of the 50 blocks swap; 96 GB system RAM recommended.",
+        },
+        "dataset": "Clips (17n+5 frames, default 124, normalized to 24 fps), images (one frame each) or both, sides in 32 px steps, one .txt caption per file.",
     },
     "kandinsky6": {
         "about": "Kandinsky 6 Lite generates video together with audio at 24 fps from text (t2av) or text plus a first frame (ti2av).",
@@ -742,6 +841,25 @@ MODEL_HINTS: dict[str, dict] = {
             "full": "Fine-tuning at 864x480, 121 frames: 24 GB without block swap (32 GB tier), 22.2 GB with block swap 10 (24 GB), 14.3 GB with block swap 25 and activation CPU offload (16 GB); 12 and 10 GB train 640x352, 8 GB 512x288 at 97 frames, 6 GB 512x288 at 49 frames (4.3 GB). Lite swaps at most 30 of its 32 blocks, Pro 58 of 60.",
         },
         "dataset": "Clips with sound at 864x480 (16 px steps), 4n+1 frames (121 = about 5 s at 24 fps), images, or both in one folder, each with a same-name .txt caption.",
+    },
+    "kandinsky_s2v": {
+        "about": "Kandinsky S2V 1.0 turns a reference image, a speech recording and a prompt into a talking video at 25 fps; LoRAs teach it a person, a voice-driven style or a way of moving.",
+        "all": [
+            "Every clip needs speech: a sound track in the video or an audio file of the same name next to it; silent clips and images are refused.",
+            "Frame counts must be 4n+1 and at most 125 (5 seconds at 25 fps, the length the model was released for); longer videos train on the frames Frame Extraction picks.",
+            "The reference image of a clip is its first frame, or the control_path image of a JSONL dataset loaded with Use TOML File.",
+            "Batch size is fixed to 1; raise gradient accumulation instead.",
+            "Sample prompts take a reference image with --i <image> and speech with --ra <audio>; a prompt without them uses the first training clip's image and speech.",
+            "Train the released Lite or Pro transformer; distilled checkpoints cannot be trained, and Kandinsky 6 files are another model.",
+        ],
+        "lora": [
+            "The presets train rank 32 DoRA with AdamW8bit at LR 1e-4; rank and LR are Kandinsky 6's, not studied for this model. For a plain LoRA remove use_dora=True from Network Arguments.",
+            "Scheduler Scale 10 is the released models' own flow shift; keep Timestep Sampling uniform and Discrete Flow Shift 1.",
+            "ConvRot INT8 Base (needs Triton) is the quantization for S2V; it has no FP8 base.",
+            "Low-VRAM Text Caching streams the Qwen2.5-Omni text model through the GPU layer by layer, also for the training's sample prompts.",
+        ],
+        "vram": "768x512 at 125 frames took 26.5 GB without block swap (32 GB tier); the 16 GB preset took 13.2 GB. The other presets are estimates: 24 GB adds activation CPU offload, 16 and 12 GB train 81 and 49 frames, 10 GB and less also smaller pictures. When memory runs out, train fewer frames or swap more blocks (at most 28 on Lite, 56 on Pro).",
+        "dataset": "Talking clips at 768x512 (16 px steps), 4n+1 frames up to 125, one clear speaker, each with a same-name .txt caption.",
     },
     # ------------------------------------------------------------------ audio models
     "ltx25_audio": {

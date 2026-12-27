@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import time
+import types
 
 import pytest
 
@@ -55,6 +56,30 @@ def test_schema_matches_the_trainer_modules():
     }
     for spec_key in ("qwen_image_21", "ernie_image", "mage_flow", "flux3_klein", "moss_image", "hidream_o1", "kandinsky6"):
         expected[spec_key] = image_models_gui.param_keys(image_models_gui.ARCHITECTURES[spec_key])
+    for name, keys in expected.items():
+        assert legacy_keys(name) == keys, f"{name}: legacy_schema.json is stale — run tools/generate_unified_schema.py"
+
+
+def test_schema_matches_wan_and_every_spec_driven_trainer(monkeypatch):
+    """The trainers the test above does not name. A key missing here puts every later value into the wrong setting
+    (Wan, V41: two new settings showed the learning rate as 0 and the optimizer as "True")."""
+    from musubi_tuner_gui import image_models_gui, wan_lora_gui
+
+    seen = {}
+
+    def record(name):
+        return lambda *args, **kwargs: seen.__setitem__(name, [key for key, _ in kwargs.get("parameters") or args[-1]])
+
+    monkeypatch.setattr(wan_lora_gui, "executor", types.SimpleNamespace(is_running=lambda: False))
+    monkeypatch.setattr(wan_lora_gui, "run_gui_training_action", lambda action, **kwargs: action())
+    for action, function in (("open_configuration", "open_wan_configuration"), ("save_configuration", "save_wan_configuration"), ("train_model", "train_wan_model")):
+        monkeypatch.setattr(wan_lora_gui, function, record(action))
+        wan_lora_gui.wan_gui_actions(action, "", True, True, *range(1000))
+    assert seen["open_configuration"] == seen["save_configuration"] == seen["train_model"]
+    expected = {"wan": seen["train_model"]}
+    backends = load_schema()["backends"]
+    expected.update({name: image_models_gui.param_keys(spec) for name, spec in image_models_gui.ARCHITECTURES.items() if name in backends})
+    assert len(expected) > 7
     for name, keys in expected.items():
         assert legacy_keys(name) == keys, f"{name}: legacy_schema.json is stale — run tools/generate_unified_schema.py"
 
@@ -637,8 +662,9 @@ def _python(code: str) -> list[str]:
 
 
 def _wait(runner: TrainingRunner, seconds: float = 20.0) -> None:
+    # a dead process is no longer active, but its final status comes from the output thread, after the last output is read
     deadline = time.time() + seconds
-    while runner.is_active() and time.time() < deadline:
+    while (runner.is_active() or runner.snapshot()["status"] not in ("finished", "failed", "stopped")) and time.time() < deadline:
         time.sleep(0.05)
 
 
@@ -722,6 +748,23 @@ def test_metrics_hook_adds_learning_rate_to_steps_bar():
     bar.update(1)
     bar.close()
     assert "lr=0.0003" in stream.getvalue()
+
+
+def test_metrics_hook_shows_the_rate_automagic_adapted(monkeypatch):
+    """Automagic leaves param_groups[0]["lr"] at the start value; its own rate is in get_learning_rates()."""
+    import torch
+
+    from musubi_tuner_gui.unified import metrics_hook
+
+    monkeypatch.setitem(metrics_hook._STATE, "lr", None)
+    optimizer = torch.optim.SGD([torch.nn.Parameter(torch.zeros(1))], lr=1e-6)
+    optimizer.get_learning_rates = lambda: [torch.tensor(4e-5), torch.tensor(1e-5)]
+    metrics_hook._record_lr(optimizer)
+    assert metrics_hook._STATE["lr"] == pytest.approx(4e-5)
+
+    optimizer.get_learning_rates = lambda: []  # nothing adapted yet: the group's rate
+    metrics_hook._record_lr(optimizer)
+    assert metrics_hook._STATE["lr"] == pytest.approx(1e-6)
 
 
 def test_best_checkpoint_finder_settings_follow_your_presets_and_reach_the_run(tmp_path, workspaces):

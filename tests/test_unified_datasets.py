@@ -362,14 +362,32 @@ def test_ltx_video_mode_accepts_image_only_datasets(tmp_path):
     assert len(_entries(_load(values), "image_directory")) == 1
 
 
-def test_minimax_h3_explains_that_it_needs_videos(tmp_path):
+def test_minimax_h3_trains_images_clips_and_both(tmp_path):
     from musubi_tuner_gui.dataset_config_generator import generate_minimax_h3_dataset_config_from_folders
+    from musubi_tuner_gui.unified.dataset_tools import dataset_profile, scan_dataset
 
-    folder = tmp_path / "data" / "1_person"
-    folder.mkdir(parents=True)
-    write_image(str(folder / "a.png"))
-    with pytest.raises(ValueError, match="video targets"):
-        generate_minimax_h3_dataset_config_from_folders(parent_folder=str(tmp_path / "data"), resolution=(64, 64))
+    root, _mixed, _images, _videos = _mixed_dataset(tmp_path)
+    config, _messages = generate_minimax_h3_dataset_config_from_folders(parent_folder=str(root), resolution=(64, 64))
+    images, videos = _entries(config, "image_directory"), _entries(config, "video_directory")
+    assert len(images) == 2 and len(videos) == 2  # the mixed folder gives one of each
+    caches = [entry["cache_directory"] for entry in images + videos]
+    assert len(set(caches)) == len(caches)  # training loads every cache file of a folder
+    assert dataset_profile("minimax_h3", {}) == "video"
+    assert "mix images and videos: both are trained" in scan_dataset(str(root), profile=dataset_profile("minimax_h3", {}))
+
+
+def test_minimax_h3_dataset_check_pairs_control_images(tmp_path):
+    from musubi_tuner_gui.unified.dataset_inspector import control_settings, inspect_dataset
+
+    folder = tmp_path / "data" / "1_edit"
+    (folder / "control_images").mkdir(parents=True)
+    for name in ("a.png", "b.png", "control_images/a.png"):
+        write_image(str(folder / name))
+    name, required = control_settings("minimax_h3", {"use_control_images": True, "control_directory_name": "control_images"})
+    report = inspect_dataset(str(tmp_path / "data"), profile="video", control_name=name, control_required=required, create_missing_captions=True)
+    assert report.folders[0].paired == 1 and report.folders[0].unpaired == 1
+    assert any("have no control image" in text for _level, text, _files in report.problems)
+    assert control_settings("minimax_h3", {"use_control_images": False}) == ("", False)
 
 
 def test_check_dataset_tells_what_the_model_will_do(tmp_path):

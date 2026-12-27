@@ -81,6 +81,10 @@ WAN_COMPILE_PARAMETER_NAMES = (
 )
 
 
+# The tasks whose DiT reads CLIP image features (Wan 2.1 only; Wan 2.2 I2V and the T2V Fun-Control tasks do not).
+WAN_CLIP_TASKS = ("i2v-14B", "flf2v-14B", "i2v-14B-FC")
+
+
 def is_wan_image_conditioned_task(task: object) -> bool:
     """Match the trainer's image-conditioned task detection for cache creation."""
     normalized = str(task or "").lower()
@@ -155,6 +159,12 @@ def validate_wan_block_swap_options(param_dict: dict) -> None:
             "H2D-only block swap is not compatible with Wan 2.2 dual-DiT training. "
             "Disable H2D-only mode when both low- and high-noise checkpoints are configured."
         )
+
+
+def validate_wan_quantization(param_dict: dict) -> None:
+    """FP8 and ConvRot INT8 quantize the same weights."""
+    if param_dict.get("convrot_int8") and (param_dict.get("fp8_base") or param_dict.get("fp8_scaled")):
+        raise ValueError("ConvRot INT8 cannot be combined with FP8 Base Model / FP8 Scaled: turn FP8 off, or turn ConvRot INT8 off.")
 
 
 def get_debug_parameters_for_mode(debug_mode: str) -> str:
@@ -1517,6 +1527,23 @@ class WanModelSettings:
             )
 
         with gr.Row():
+            self.convrot_int8 = gr.Checkbox(
+                label="ConvRot INT8",
+                value=bool(self.config.get("convrot_int8", False)),
+                info=(
+                    "Alternative to FP8 (cannot be combined with it): the BF16 DiT files, both Wan 2.2 models, are quantized to INT8 "
+                    "while loading. Needs triton / triton-windows for its speed."
+                ),
+            )
+            self.convrot_int8_bwd = gr.Dropdown(
+                label="ConvRot INT8 Backward",
+                choices=["bf16", "int8"],
+                value=str(self.config.get("convrot_int8_bwd", "bf16") or "bf16"),
+                allow_custom_value=False,
+                info="bf16: most accurate (default). int8: faster gradients, slightly quantized.",
+            )
+
+        with gr.Row():
             self.fp8_t5 = gr.Checkbox(
                 label="FP8 T5 Text Encoder",
                 value=self.config.get("fp8_t5", False),
@@ -2238,7 +2265,7 @@ def wan_gui_actions(
                 # Wan Model settings
                 "training_mode", "task", "dit", "vae", "t5", "clip",
                 "dit_high_noise", "timestep_boundary", "offload_inactive_dit", "dit_dtype",
-                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled",
+                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled", "convrot_int8", "convrot_int8_bwd",
                 "fp8_t5", "blocks_to_swap", "use_pinned_memory_for_block_swap", "block_swap_h2d_only", "block_swap_ring_size",
                 # Torch Compile settings
                 *WAN_COMPILE_PARAMETER_NAMES,
@@ -2308,7 +2335,7 @@ def wan_gui_actions(
                 # Wan Model settings
                 "training_mode", "task", "dit", "vae", "t5", "clip",
                 "dit_high_noise", "timestep_boundary", "offload_inactive_dit", "dit_dtype",
-                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled",
+                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled", "convrot_int8", "convrot_int8_bwd",
                 "fp8_t5", "blocks_to_swap", "use_pinned_memory_for_block_swap", "block_swap_h2d_only", "block_swap_ring_size",
                 # Torch Compile settings
                 *WAN_COMPILE_PARAMETER_NAMES,
@@ -2378,7 +2405,7 @@ def wan_gui_actions(
                 # Wan Model settings
                 "training_mode", "task", "dit", "vae", "t5", "clip",
                 "dit_high_noise", "timestep_boundary", "offload_inactive_dit", "dit_dtype",
-                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled",
+                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled", "convrot_int8", "convrot_int8_bwd",
                 "fp8_t5", "blocks_to_swap", "use_pinned_memory_for_block_swap", "block_swap_h2d_only", "block_swap_ring_size",
                 # Torch Compile settings
                 *WAN_COMPILE_PARAMETER_NAMES,
@@ -2449,7 +2476,7 @@ def wan_gui_actions(
                 # Wan Model settings
                 "training_mode", "task", "dit", "vae", "t5", "clip",
                 "dit_high_noise", "timestep_boundary", "offload_inactive_dit", "dit_dtype",
-                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled",
+                "text_encoder_dtype", "vae_dtype", "clip_vision_dtype", "fp8_base", "fp8_scaled", "convrot_int8", "convrot_int8_bwd",
                 "fp8_t5", "blocks_to_swap", "use_pinned_memory_for_block_swap", "block_swap_h2d_only", "block_swap_ring_size",
                 # Torch Compile settings
                 *WAN_COMPILE_PARAMETER_NAMES,
@@ -2561,6 +2588,7 @@ def train_wan_model(headless, print_only, parameters):
         parameters = upsert_parameter(parameters, "training_mode", training_mode)
     validate_automagic_configuration(param_dict, warning_callback=None if headless else gr.Warning)
     validate_wan_block_swap_options(param_dict)
+    validate_wan_quantization(param_dict)
     checkpoint_skip.validate(param_dict, "wan")
     
     # Debug: Log critical caching parameters to diagnose misalignment issues
@@ -2599,9 +2627,11 @@ def train_wan_model(headless, print_only, parameters):
             log.warning("VAE path not provided for latent caching")
             gr.Warning("VAE path not provided - latent caching may fail")
 
-        # Add CLIP path if provided (for I2V models)
+        # CLIP only for the tasks that read its features (and one-frame caching, which always needs it): --clip turns on
+        # --i2v in the script, so a text-to-video run would load CLIP and encode every clip a second time for nothing
         clip_path = param_dict.get("clip", "")
-        if clip_path and clip_path != "":
+        needs_clip = param_dict.get("task", "t2v-14B") in WAN_CLIP_TASKS or param_dict.get("one_frame", False) is True
+        if clip_path and clip_path != "" and needs_clip:
             run_cache_latent_cmd.append("--clip")
             run_cache_latent_cmd.append(str(clip_path))
 
@@ -3731,6 +3761,8 @@ def wan_lora_tab(
         "clip_vision_dtype": "bfloat16",
         "fp8_base": False,
         "fp8_scaled": False,
+        "convrot_int8": False,
+        "convrot_int8_bwd": "bf16",
         "fp8_t5": False,
         "blocks_to_swap": 0,
         "vae_tiling": False,
@@ -4003,6 +4035,8 @@ def wan_lora_tab(
         wan_model_settings.clip_vision_dtype,
         wan_model_settings.fp8_base,
         wan_model_settings.fp8_scaled,
+        wan_model_settings.convrot_int8,
+        wan_model_settings.convrot_int8_bwd,
         wan_model_settings.fp8_t5,
         wan_model_settings.blocks_to_swap,
         wan_model_settings.use_pinned_memory_for_block_swap,

@@ -5,7 +5,7 @@
 
 **Train Qwen Image, FLUX, Krea 2, Z-Image, Wan 2.2, LTX and MiniMax H3 on your own photos, with a tested preset that loads for your GPU, from 6 GB of VRAM.**
 
-<a href="https://www.patreon.com/posts/137551634"><img src="https://img.shields.io/badge/Patreon-Get%20the%20files-F96854?style=for-the-badge&amp;logo=patreon&amp;logoColor=white" alt="Musubi Tuner App: 1-Click LoRA &amp; Fine-Tune Training With 435 Presets"></a>
+<a href="https://www.patreon.com/posts/137551634"><img src="https://img.shields.io/badge/Patreon-Get%20the%20files-F96854?style=for-the-badge&amp;logo=patreon&amp;logoColor=white" alt="Musubi Tuner App: 1-Click LoRA &amp; Fine-Tune Training With 500+ Presets"></a>
 <a href="https://furkangozukara.com/apps/musubi-tuner-app-1-click-lora-fine-tune-training-with-435-presets/"><img src="https://img.shields.io/badge/Guide-furkangozukara.com-0EA5E9?style=for-the-badge&amp;logo=readthedocs&amp;logoColor=white" alt="Guide on furkangozukara.com"></a>
 <a href="https://www.youtube.com/watch?v=NMpPYpA0Vso"><img src="https://img.shields.io/badge/YouTube-SECourses-C50C0C?style=for-the-badge&amp;logo=youtube&amp;logoColor=white" alt="SECourses video tutorial on YouTube"></a>
 <a href="https://discord.com/servers/software-engineering-courses-secourses-772774097734074388"><img src="https://img.shields.io/badge/Discord-Community-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="SECourses Discord community"></a>
@@ -13,7 +13,7 @@
 </div>
 
 > [!IMPORTANT]
-> **This copy is made for SECourses Patreon members.** Get the 1-click installer, the files and every update from this Patreon post: **[Musubi Tuner App: 1-Click LoRA & Fine-Tune Training With 435 Presets](https://www.patreon.com/posts/137551634)**
+> **This copy is made for SECourses Patreon members.** Get the 1-click installer, the files and every update from this Patreon post: **[Musubi Tuner App: 1-Click LoRA & Fine-Tune Training With 500+ Presets](https://www.patreon.com/posts/137551634)**
 >
 > Not a member, or have a question about the SECourses files? Ask me through [the About page of furkangozukara.com](https://furkangozukara.com/about/).
 >
@@ -25,14 +25,14 @@ The app began as a fork of the Musubi Tuner GUI by bmaltais and trains with our 
 
 ## What you get
 
-- 33 base models in one app: 25 for images, 6 for video and 2 for audio. 20 of them can also be fully fine-tuned
-- 435 ready presets for GPUs from 6 GB to 32 GB and bigger, each named with its GPU size and measured VRAM peak
+- 39 base models in one app: 30 for images, 7 for video and 2 for audio. 24 of them can also be fully fine-tuned
+- 510 ready presets across 37 folders for GPUs from 6 GB to 32 GB and bigger, named with the GPU size and the VRAM peak. The newest models use estimated training settings for now
 - Up to 53% faster than stock Musubi Tuner in our own benchmark, measured with Z-Image
 - Best Checkpoint Finder: scores likeness, prompt following and over-training, and names the checkpoint to use
-- Live monitor with pause, resume, save now and sample now
+- Live monitor with pause, resume, save now, sample now and stop after saving
 - Dataset check before the training starts, with a preview of what the model will see
 - Model downloader that verifies every file and resumes a stopped download
-- Captioning, image preprocessing, model quantizer, LoRA extractor, merger and converter in the same window
+- Captioning, image preprocessing, model quantizer, model and LoRA merger, LoRA averaging (EMA), LoRA extractor and converter in the same window
 
 ## 📺 Video tutorials
 
@@ -49,7 +49,7 @@ The app began as a fork of the Musubi Tuner GUI by bmaltais and trains with our 
 
 ## 📖 Guides on furkangozukara.com
 
-- [Musubi Tuner App: 1-Click LoRA & Fine-Tune Training With 435 Presets](https://furkangozukara.com/apps/musubi-tuner-app-1-click-lora-fine-tune-training-with-435-presets/): SECourses Musubi Tuner trains LoRAs and full fine-tunes of Qwen Image, Wan 2.2, FLUX 2, Z Image and LTX 2.3 on Windows or cloud GPUs with 435 ready presets.
+- [Musubi Tuner App: 1-Click LoRA & Fine-Tune Training With 500+ Presets](https://furkangozukara.com/apps/musubi-tuner-app-1-click-lora-fine-tune-training-with-435-presets/): SECourses Musubi Tuner trains LoRAs, DoRAs and full fine-tunes of 39 image, video and audio models on Windows or cloud GPUs, with 510 ready presets.
 - [Qwen Image LoRA Training Locally, Step by Step With Musubi Tuner](https://furkangozukara.com/guides/qwen-image-lora-training-local/): Qwen Image LoRA training locally on Windows from 6 GB VRAM. Pick a Qwen model, load a GPU preset, caption with ohwx, set epochs and find the best checkpoint.
 - [How to Train a LoRA on a Low VRAM GPU (6 GB and 8 GB)](https://furkangozukara.com/guides/train-lora-on-low-vram-gpu/): Train LoRA on low VRAM GPU cards with 6 GB or 8 GB. See which models and trainers fit, how block swap and FP8 cut VRAM, and how to free VRAM before you start.
 - [Image Captioning for LoRA Training: Qwen3-VL vs JoyCaption](https://furkangozukara.com/guides/image-captioning-for-lora-training/): When a trigger word beat captions in our trainings, a CPU-tested free batch captioner, Qwen3-VL vs JoyCaption captions side by side, and Ideogram 4 JSON.
@@ -83,7 +83,7 @@ Yes. The app trains DoRA by default, with LoRA one click away, and the files loa
 
 **Which models can it train?**
 
-Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Image, Krea 2, Ideogram 4 and 4.6, SDXL, Wan 2.1 and 2.2, LTX 2.3 and 2.5, and MiniMax H3.
+Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Image, Krea 2, Ideogram 4 and 4.6, MiniMax H3 Image, Anima, FIBO 2.0, MOSS-Image, SDXL, Wan 2.1 and 2.2, LTX 2.3 and 2.5, MiniMax H3, and Kandinsky 6 and S2V.
 
 ## 🔗 SECourses links
 
@@ -93,17 +93,33 @@ Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Ima
 
 <!-- SECOURSES:END -->
 
-# SECourses Musubi Trainer V40 — The Only App You Need to Train Every Major Open Model: Qwen Image, Wan 2.1 / 2.2, FLUX 2, FLUX Klein, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5 and MiniMax H3 Video + Audio
+# SECourses Musubi Trainer V41 — Train LoRA, DoRA and Full Fine-Tunes of 39 Image, Video and Audio Models: Qwen Image, Wan 2.1 / 2.2, FLUX, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5, MiniMax H3 and MiniMax H3 Image
 
-**One app. Sixteen tabs. State-of-the-art open image and video training, including joint audio — Full Fine-Tuning / DreamBooth for supported image families and LoRA across image and video families — with 1-click installers, researched ready-to-use presets, and speed the stock trainer simply cannot reach.**
+**One app for image, video and audio models. Every model trains LoRA and DoRA, and 24 of the 39 also train full fine-tunes (DreamBooth). It comes with 1-click installers, 510 ready presets across 37 folders, and trainings up to 53% faster than the stock trainer in our benchmark.**
 
 - **App Download Link (Patreon) : https://www.patreon.com/posts/secourses-musubi-137551634**
-- **Latest Zip File : [SECourses_Musubi_Trainer_v34.zip](https://www.patreon.com/file?h=137551634&m=717993383)**
+- **Latest Zip File : in [the Patreon post](https://www.patreon.com/posts/137551634)**
 - **[Click here to choose a membership and Join to download the zip file](https://www.patreon.com/cw/SECourses/membership)**
 - **Main training tutorial — mandatory to watch : https://youtu.be/DPX3eBTuO_Y**
   - Wan 2.2 training tutorial : https://youtu.be/ocEkhAsPOs4
   - SwarmUI (for inference of your trained models) : https://www.patreon.com/posts/114517862
   - ComfyUI : https://www.patreon.com/posts/105023709
+
+---
+
+## 27 December 2026 Version 41.0 Update
+
+- **🖼️ MiniMax H3 Image and MiniMax H3 Image Edit (new models)** — LoRA / DoRA for text-to-image (6 presets, 8–32 GB) and editing with reference images (5 presets, 10–32 GB), plus full fine-tuning for text-to-image (6 presets, 8–32 GB). Samples in 6 steps without CFG. Downloader entries `minimax_h3_image` (INT8 model, about 38 GB, for LoRA and Edit) and `minimax_h3_image_bf16` (additional file for fine-tuning). DoRA rank 128 at 1024 px without block swap: 26.4 GB, editing with one reference 28.8 GB (32 GB Edit preset 27.9 GB with samples; RTX 5090, INT8 model). In a run with 13 photos the face match with the person rose from 0.01 to 0.66 after 455 steps. Full fine-tuning passed end-to-end (20-step AdaFactor train, 40 GB save, reload and resume with Automagic5, all 211 trainable matrices updated and the 52 AdaLN tensors frozen).
+- **🎬 MiniMax H3 trains on photos alone & full fine-tuning** — 6 photo presets (`_Images`, 8–32 GB) join the 5 clip presets: 1.73 s/step with samples and saves and 27.5 GB without block swap on one RTX 5090 (13 photos, 1024 px, INT8 model, DoRA rank 128, training adapter); face match rose from 0.04 to 0.50 after 312 steps and fell to 0.29 after 520 (one portrait prompt, one seed). Loading the text encoder with streamed layers needs 15.3 instead of 29.4 GB of RAM. Images and clips in one run (short test, quality not judged), image editing / references (mechanics verified) and full fine-tuning (7 presets, 8–48 GB; trained, reloaded, resumed with bit-equal step-5 loss, and ComfyUI key-checked) are new too.
+- **🎎 Anima 2.9B (new card)** — LoRA / DoRA and full fine-tuning of the 40-block Anima, BF16 or INT8 ConvRot, with 21 measured presets (7 BF16 LoRA, 7 INT8 LoRA, 7 fine-tuning, 6–32 GB). Downloader entries `anima_29b` (about 7.3 GB) and `anima_29b_int8` (about 3.1 GB). DoRA rank 128 at 1024 px without block swap: 9.5 GB and 2.1 s/step on an RTX 5090, 6.9 GB on the INT8 model; fine-tuning 7.4 GB.
+- **🗣️ Kandinsky S2V 1.0 (new card)** — LoRA / DoRA for speech to video, Lite and Pro, with low-VRAM text caching. Downloader entries `kandinsky_s2v_lite` and `kandinsky_s2v_pro`. 7 presets for 6 to 32 GB (all caching peaks plus 16 and 32 GB training measured, remaining training tiers estimated). Tested with short runs, resume included.
+- **📊 510 total presets across 37 folders.** Training settings (learning rate, rank, steps) of the new V41 models are estimates from the model makers' recipes and from related models. Anima 2.9B's 21 presets are measured for VRAM; the other new models combine measured points with block-scaled estimates. Only LTX 2.5 Audio and LTX 2.3 Audio (plus SDXL LoRA and Z-Image Turbo fine-tuning) have no shipped presets yet.
+- **🧪 Automagic5 optimizer** (from ai-toolkit) — finds its own learning rate during the training; choosing an Automagic turns Fused Backward Pass off by itself. Verified across all 64 model/mode checks (every LoRA, DoRA, Edit, Turbo, INT8, Audio, Video, and full fine-tuning trainer). Automagic4 is no longer recommended.
+- **🧮 Model Quantizer** — W6A8 (6-bit, 25% smaller than INT8, verified on real Anima 2.9B in ComfyUI GPU) and W4A4 (4-bit, for experiments, not for quality) for current ComfyUI, 14 new model filters (43 model-family profiles and 17 quality presets), and row-chunked streaming that cut VRAM on real Ideogram 4.6 from 1.49 to 0.55 GB reserved.
+- **💾 Safer saving (all trainers)** — a LoRA save needs less extra memory (about half as much in the main trainer, about 60% less for a real SDXL DoRA); weights are written as `<name>.partial` and renamed when complete, so a failed save keeps the older checkpoint; one warning line when memory or disk space looks too small.
+- **⚡ Faster page** — first load 7.2 → 1.8 s (median of five rounds on one PC). Gradio 6.34.
+- **🎯 Changed results** — FLUX.1 and SDXL train every image exactly as often as its repeats say, so a seeded run differs slightly from V40; on several GPUs each GPU has its own noise.
+- **🐛 Fixed:** a Krea 2 Turbo or Qwen-Image 2.1 Turbo preset loaded before its download lost the training adapter without a message; a resumed LoRA run goes on in the middle of an epoch with the images still to come (MiniMax H3, Kandinsky 6 and Qwen-Image 2.1 had started at step 0 again, the other models showed some images twice and left others out); SDXL LoRA with block swap stopped before the first step; resume for FLUX.1 / SDXL (LoRA and full fine-tuning) and for fused fine-tunes (resumed schedule learning rate); LTX 2.3 / 2.5 DiT-only fine-tune reload now keeps model config metadata; Kandinsky 6 caches could lose the last 4 frames of a clip (Frame Extraction "full", or lengths such as 61 or 125 frames) or, with little free VRAM, picture edges; Start now makes such caches again; caching stops on NaN / Inf; a NaN gradient no longer damages a fused AdaFactor fine-tune. Wan 2.1 / 2.2 also gain ConvRot INT8 LoRA quantization (~1 GB less VRAM than FP8, 400/400 DoRA patches verified in ComfyUI) and `--vae_cache_cpu` (2.0–3.1 GB less caching VRAM). The full list is in the app's Version History.
 
 ---
 
@@ -136,7 +152,7 @@ Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Ima
 - **🎎 Anima (new model)** — DoRA / LoRA and full fine-tuning on CircleStone Labs' Anima-Base, the 2B anime and illustration model built on NVIDIA Cosmos-Predict2 (Qwen3-0.6B text encoder, Qwen-Image VAE). The LoRA loads in ComfyUI on Anima-Base, Anima-Aesthetic and Anima-Turbo; a ConvRot INT8 base option is there for small GPUs. Training samples follow ComfyUI's default Anima workflow. Downloader entry `anima` (about 5.6 GB, not gated) and the optional INT8 model.
 - **🪞 MOSS-Image Edit (new model card)** — editing LoRAs on MOSS-Image Base with reference images (each target's references in `control_images`). Use the LoRA in ComfyUI with **Text Encode MOSS-Image Edit**, edit_format **ai-toolkit**, with the same reference images.
 - **✏️ Krea 2 Edit, ⚡ Krea 2 Turbo and ⚡ Qwen-Image 2.1 Turbo** — Turbo LoRA / DoRA training on the 8-step Turbo models with ostris' training adapters (as ai-toolkit trains them); the adapter is used only while training, so samples and the LoRA show Turbo at 8 steps without CFG. Krea 2 Edit trains image-editing LoRAs with reference images, fed exactly as ComfyUI's Krea 2 edit workflow does. Downloader entries `krea2_turbo` (our mirror of the gated Krea 2 Turbo, byte-identical) and `qwen_image_21_turbo`.
-- **📊 Measured GPU presets for the new models** (RTX A6000; every preset keeps at least 1.5 GB of its tier free):
+- **📊 Measured GPU presets for the new models** (RTX A6000; the presets listed here keep at least 1.5 GB of their tier free):
   - **FIBO 2.0** LoRA for 6 to 32 GB: BF16 trains without block swap on 24 and 32 GB (21.9 GB); the INT8 presets lead 8-12 GB, where they step about 1.5x as fast as BF16 (12 GB: 10.3 GB peak), and 6 GB (4.4 GB at 768 px). Fine-tuning for 8 to 32 GB: 20.2 GB without block swap, 6.2 GB on 8 GB with all 42 swappable blocks swapped and activation CPU offload.
   - **FIBO 2.0 Edit** (one reference image per target) for 8 to 32 GB: BF16 25.1 GB without block swap on 32 GB, INT8 17.4 GB without block swap on 24 and 32 GB.
   - **Anima** LoRA without block swap from 10 GB (7.4 GB; the INT8 presets 5.9 GB, about a quarter slower), 4.3 GB on 6 GB; fine-tuning 5.9 GB without block swap from 8 GB, 4.4 GB on 6 GB.
@@ -222,11 +238,11 @@ Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Ima
 - **Five new model families, each in its own tab**
   - **Qwen-Image 2.1** — LoRA and Full Fine-Tuning, plus editing LoRAs with ordered control images.
   - **ERNIE-Image** (Baidu, 8B) — LoRA.
-  - **Mage-Flow** and **Mage-Flow-Edit** (Microsoft, 4B, MIT) — LoRA, text-to-image and instruction editing with 1-3 reference images.
+  - **Mage-Flow** and **Mage-Flow-Edit** (Microsoft, 4B) — LoRA, text-to-image and instruction editing with 1-3 reference images.
   - **HiDream-O1** (pixel-space, single checkpoint) — LoRA and Full Fine-Tuning, t2i and i2i.
   - **Kandinsky 6 Lite** — video + audio LoRA.
 - **Measured GPU-tier presets for every model** — 6, 8, 10, 12, 16, 24 and 32 GB tiers for all new models and for FLUX.2 Dev, FLUX.2 Klein 9B / 4B, Z-Image Base / Turbo, Krea 2, Ideogram 4, Wan 2.1, LTX 2.3 and MiniMax H3, LoRA and Full Fine-Tuning where the backend supports it. A tier ships only when a configuration really fits it; each folder's README lists any tier that cannot.
-  - Every preset was trained on a real GPU with VRAM sampled every 100 ms. Training **and** caching keep at least 1.5 GB of the tier free, so a 32 GB preset never goes above 30.5 GB.
+  - The presets of these models were trained on a real GPU with VRAM sampled every 100 ms. Training **and** caching keep at least 1.5 GB of the tier free, so their 32 GB presets never go above 30.5 GB. Some older Wan 2.2 and FLUX.1 presets keep less.
   - File names carry the tier and the measured peak (`24_GB_GPUs_21.3_GB_Quality_1.toml`); every model folder has a README table with peaks, speeds and settings.
   - Presets now live in one folder per model next to the app (`Qwen_Image_2.1_Training_Configs`, `FLUX_2_Training_Configs`, `Krea_2_Training_Configs`, ...), each with `LoRA_Training` and `Fine_Tuning_Training` sub-folders, like `Wan22_Training_Configs`.
 - **⚡ GPU preset picker on every trainer tab** — filter by model, training type and GPU VRAM (auto-detected), the best preset for your GPU is pre-selected, and Apply loads it exactly like the Load button. Shipped presets are read-only.
@@ -307,9 +323,10 @@ LTX 2.3 is unusual among supported families — a single checkpoint carries the 
 
 ![How LTX 2.3 training works — built-in guide](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/A_LTPRdRJptTTr2Dh_Agt.png)
 
-**Automagic optimizers — which one should you pick?** Automagic is an experimental family of adaptive optimizers originally from Ostris AI Toolkit, integrated into this trainer — and not limited to Krea 2: it is available for Qwen Image, Wan, FLUX, Z-Image, Ideogram 4, Krea 2 and LTX 2.3 training.
+**Automagic optimizers — which one should you pick?** Automagic is an experimental family of adaptive optimizers originally from Ostris AI Toolkit, integrated into this trainer — and not limited to Krea 2: every model offers it (FLUX.1 and SDXL without versions 1 and 2).
 
-- **Automagic3 — the recommended starting point.** It automatically selects the correct operating mode: fused updates when your configuration is compatible, safe non-fused updates when you use gradient accumulation / clipping or other incompatible features (with a warning), and a compact sign-history state for its adaptive learning rate. Choose Automagic3 when unsure.
+- **Automagic5 — the newest one (V41).** It finds its own learning rate for the whole training, with the constant scheduler and no warmup, and picks the fused or normal mode by itself like Automagic3 (verified across all 64 model/mode checks). Automagic4 is kept only for old presets.
+- **Automagic3 — the longest tested one.** It automatically selects the correct operating mode: fused updates when your configuration is compatible, safe non-fused updates when you use gradient accumulation / clipping or other incompatible features (with a warning), and a compact sign-history state for its adaptive learning rate. Choose Automagic3 when unsure.
 - **Automagic2 — lowest gradient memory, strict requirements.** It updates parameters during backward propagation, so it needs: one GPU and one process, Gradient Accumulation Steps = 1, Max Gradient Norm = 0, BF16 or no mixed precision (FP16 unsupported), Fused Backward Pass disabled (it manages its own) and Patch Optimizer for Block Swap disabled. If your configuration is incompatible, the trainer **stops before loading the model** and explains exactly which settings to change.
 - **Automagic v1 — the most detailed adaptive state.** Adafactor-style second moment plus an adaptive per-element learning-rate mask; supports normal stepping, gradient accumulation, clipping and block swapping, at somewhat higher optimizer memory.
 - **Learning-rate behavior:** for all Automagic versions the Learning Rate you set is only the *starting* rate — Automagic adapts it during training and bypasses external schedulers. Start from the model preset values, don't copy AdamW rates.
@@ -323,7 +340,7 @@ LTX 2.3 is unusual among supported families — a single checkpoint carries the 
 
 Kohya's Musubi Tuner is the best training backend in the open-source world — but out of the box it is a command-line tool: hand-written TOML files, manual model downloads, manual wheel compilation, and no Windows Torch Compile. I maintain my own fork of Musubi Tuner and wrapped it in a complete product: a full GUI, 1-click installers for Windows and every major cloud, an ultra-fast verified model downloader, researched configs for every GPU tier from 6 GB to 96 GB, and performance work that makes trainings up to 53% faster at identical quality.
 
-This is not a thin wrapper. Every feature of Musubi Tuner is exposed — **100% parameter coverage** — plus dozens of features that exist only here: INT8 ConvRot quantized training, LTX 2.3 and MiniMax H3 video + audio training, LTX 2.5 quantization, guarded Windows SDPA acceleration, a model quantizer that beats GGUF Q8 quality, Automagic optimizers, and much more. It is updated constantly: **44 releases shipped in 11 months.**
+This is not a thin wrapper. Every feature of Musubi Tuner is exposed — **100% parameter coverage** — plus dozens of features that exist only here: INT8 ConvRot quantized training, LTX 2.3 and MiniMax H3 video + audio training, LTX 2.5 quantization, guarded Windows SDPA acceleration, a model quantizer that beats GGUF Q8 quality, Automagic optimizers, and much more. It is updated constantly: **the Version History lists 55 updates since August 2025.**
 
 ![SECourses Musubi Trainer vs stock Musubi Tuner comparison](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/s2x-IOZChpAQ1IZNSUDHa.png)
 
@@ -339,7 +356,7 @@ I pre-compiled the entire acceleration stack myself (FlashAttention, SageAttenti
 
 ## Every Model. One App.
 
-Full Fine-Tuning / DreamBooth **and** LoRA for all major image models, plus LoRA for every Wan 2.1 / 2.2 variant, LTX 2.3 with audio, and MiniMax H3 with audio, first-frame, last-frame and reference conditioning — every family with fully working Torch Compile:
+LoRA and DoRA for all 39 models, and full fine-tuning for 24 of them: most image models, LTX 2.3 and 2.5 (video and audio), Kandinsky 6, and MiniMax H3. The picture shows the models of V34; the app's cards show today's list:
 
 ![Supported models and training modes matrix](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/NU3YnMGs8iT6lwqzZ7gUd.png)
 
@@ -349,7 +366,7 @@ Everything in this post ships as one zip file. Extract it and you get the 1-clic
 
 ![Zip file contents — installers, downloader and preset folders](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/OnFcR-bKDOwKK1Vrjyp-U.png)
 
-**Measured GPU-tier presets for every model family (new in V35)** — one folder per model inside `Training_Presets` (`FLUX_2_Training_Configs`, `FLUX_Klein_9B_Training_Configs`, `FLUX_Klein_4B_Training_Configs`, `Z_Image_Base_Training_Configs`, `Z_Image_Turbo_Training_Configs`, `Krea_2_Training_Configs`, `Ideogram_4_Training_Configs`, `Ideogram_4_6_Training_Configs` and `Ideogram_4_6_Edit_Training_Configs` (new in V40), `Wan_21_Training_Configs`, `LTX_2.3_Training_Configs`, `LTX_2.5_Training_Configs` (new in V38), `MiniMax_H3_Training_Configs`, `Qwen_Image_2.1_Training_Configs`, `ERNIE_Image_Training_Configs`, `Mage_Flow_Training_Configs`, `Mage_Flow_Edit_Training_Configs`, `HiDream_O1_Training_Configs`, `Kandinsky_6_Training_Configs`, `FLUX_3_Klein_Training_Configs`), each with `LoRA_Training` and, where supported, `Fine_Tuning_Training` presets for 6 / 8 / 10 / 12 / 16 / 24 / 32 GB GPUs (a tier ships only when a configuration really fits it). Every preset was measured on a real GPU and keeps at least 1.5 GB of VRAM free during training and caching; the tier and measured peak are in the file name and each folder's README lists peaks, speeds and settings. In the app, the ⚡ preset picker pre-selects the right one for your GPU. The previous single demo folder (shown below for V34) was replaced by these folders:
+**Measured GPU-tier presets for every model family (new in V35)** — one folder per model inside `Training_Presets` (`FLUX_2_Training_Configs`, `FLUX_Klein_9B_Training_Configs`, `FLUX_Klein_4B_Training_Configs`, `Z_Image_Base_Training_Configs`, `Z_Image_Turbo_Training_Configs`, `Krea_2_Training_Configs`, `Ideogram_4_Training_Configs`, `Ideogram_4_6_Training_Configs` and `Ideogram_4_6_Edit_Training_Configs` (new in V40), `Wan_21_Training_Configs`, `LTX_2.3_Training_Configs`, `LTX_2.5_Training_Configs` (new in V38), `MiniMax_H3_Training_Configs`, `Qwen_Image_2.1_Training_Configs`, `ERNIE_Image_Training_Configs`, `Mage_Flow_Training_Configs`, `Mage_Flow_Edit_Training_Configs`, `HiDream_O1_Training_Configs`, `Kandinsky_6_Training_Configs`, `FLUX_3_Klein_Training_Configs`), each with `LoRA_Training` and, where supported, `Fine_Tuning_Training` presets for 6 / 8 / 10 / 12 / 16 / 24 / 32 GB GPUs (a tier ships only when a configuration really fits it). The tier presets were measured on a real GPU and tuned to keep 1.5 GB of VRAM free during training and caching (some older Wan 2.2 and FLUX.1 presets keep less); the tier and the peak are in the file name, and most folders have a README with peaks, speeds and settings. V41 adds 58 presets across Anima 2.9B (21 measured), MiniMax H3 Image / Edit, MiniMax H3 photos and fine-tuning, and Kandinsky S2V (510 presets in 37 folders total; training hyperparameters of the V41 models are estimates). In the app, the ⚡ preset picker pre-selects the right one for your GPU. The previous single demo folder (shown below for V34) was replaced by these folders:
 
 ![V34 demo training config presets, including MiniMax H3](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/LVtXuIFGJWQAF998Vd-3d.png)
 
@@ -367,7 +384,9 @@ Everything in this post ships as one zip file. Extract it and you get the 1-clic
 
 ---
 
-## The Grand Tour — All 16 Tabs, With Real 4K Screenshots
+## The Grand Tour — Model by Model, With Real 4K Screenshots
+
+Since V36 the app has five tabs: Image Models, Video Models, Audio Models, Tools and Version History. Each model is a card in one of them. The screenshots below show the older layout with one tab per trainer, which still opens with `python gui.py --classic`; the settings are the same.
 
 ### 1 — Qwen Image Training
 
@@ -540,9 +559,12 @@ The LTX tab provides full LoRA training for LTX-2 19B and LTX-2.3 22B text-to-vi
 
 ![LTX 2.3 tab 3/3 — logging, metadata and one-click start](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/TzcYo7CF-VSp7EnpMDmGx.png)
 
-### 8 — MiniMax H3 Video + Audio Training (NEW in V34)
+### 8 — MiniMax H3 Video + Audio Training
 
-The newest training tab brings complete **MiniMax H3 LoRA training** to consumer GPUs: text-to-video-with-audio (T2VA), first/last-frame FL2VA and reference-to-video Ref2VA. One Start Training button chains dataset TOML generation, video + audio latent caching, Qwen3-VL 32B text-embedding caching and training.
+**MiniMax H3 LoRA / DoRA training** on consumer GPUs: text-to-video-with-audio (T2VA), first/last-frame FL2VA and reference-to-video Ref2VA. One Start Training button chains dataset TOML generation, video + audio latent caching, Qwen3-VL 32B text-embedding caching and training.
+
+- **New in V41: photos alone** — a folder of images trains as single frames without the sound part, and the training samples are images; 27.5 GB at 1024 px with the INT8 model and no block swap (RTX 5090), with 6 `_Images` presets for 8 to 32 GB GPUs. Images and clips can share one run (short test, quality not judged). Full fine-tuning of the BF16 model is new as well (7 presets, 8 to 48 GB).
+- **New in V41: training adapter, recommended for photos** — an alternative to the guidance loss that needs no extra pass; it also works beside the INT8 model. In our comparison with photos it gave the same likeness and cleaner pictures. The tab starts with the guidance loss, which stays the default for clips.
 
 - **Dataset and audio safety** — batch size is fixed to 1, frame counts are normalized to the `17n+5` rule (released range 124–345), videos are normalized to 24 FPS, and resolutions use 32-pixel steps. Embedded audio or same-stem `.wav` sidecars provide joint audio supervision; silent clips are never trained toward silence.
 - **Distillation protection and teacher matching** — the default guidance loss preserves H3's CFG-distilled behavior and automatically creates its unconditional probe cache. Advanced users can select the `first,last` endpoint teacher or the stronger `ref` self-reference teacher and tune sigma protection, timestep focus, DC/magnitude shaping and audio-loss weighting.
@@ -566,9 +588,9 @@ Automatic dataset captioning with Qwen2.5-VL, built in — and far deeper than a
 
 ### 10 — Model Quantizer
 
-Turn your trained checkpoints (or any base model) into deploy-ready quants: FP8 Scaled, INT8 ConvRot, NVFP4, MXFP8. The INT8 Row ConvRot HQ preset produces quants that are **96.2% similar to BF16 while GGUF Q8 manages only 90.0%** — and they run about 2x faster than GGUF Q8 on RTX 3000 / 4000 / 5000. ComfyUI and SwarmUI load them natively. This is a full production quantization suite:
+Turn your trained checkpoints (or any base model) into deploy-ready quants: FP8 Scaled, INT8 ConvRot, NVFP4, MXFP8, and since V41 W6A8 (6-bit, 25% smaller than INT8, verified on real Anima 2.9B in ComfyUI GPU) and W4A4 (4-bit, for experiments, not for quality). The INT8 Row ConvRot HQ preset produces quants that are **96.2% similar to BF16 while GGUF Q8 manages only 90.0%** — and they run about 2x faster than GGUF Q8 on RTX 3000 / 4000 / 5000. ComfyUI and SwarmUI load them natively. This is a full production quantization suite:
 
-- **13 quality / workflow presets** and **28 model-family profiles** — FLUX, Klein, Krea, Ideogram, Wan, LTX, Qwen Image, Qwen VLM/Qwen3.5+, Chroma/Distilled, Mistral, NeRF, Radiance, visual encoders, Z-Image, Hunyuan, ERNIE, Gemma, T5 and more — each with recommended exclusions and defaults baked in.
+- **17 quality / workflow presets** and **43 model-family profiles** — FLUX, Klein, Krea, Ideogram, Wan, LTX, Qwen Image, Qwen VLM/Qwen3.5+, Chroma/Distilled, Mistral, NeRF, Radiance, visual encoders, Z-Image, Hunyuan, ERNIE, Gemma, T5 and more — each with recommended exclusions and defaults baked in.
 - **Learned ConvRot** using SVD and Prodigy optimization, activation calibration and bias correction — the "Best Quality / Slow" preset that beats GGUF Q8.
 - Optional **LoRA-informed calibration** — quantize a base model with your LoRA's behavior taken into account.
 - **Per-layer control**: layer exclusions, sensitive-layer protection, mixed precision, dry-run analysis and automatic layer-template generation.
@@ -602,7 +624,7 @@ Average the checkpoints of **one training run** into one LoRA. The saves near th
 
 ### 14 — LoRA Converter
 
-Move your LoRAs between ecosystems without touching a script: **six bidirectional conversion profiles** covering Diffusers, Musubi, ComfyUI and SwarmUI formats, dedicated HunyuanVideo 1.5 and Z-Image conversions, single-file and recursive folder batch processing:
+Move your LoRAs between ecosystems without touching a script: **seven conversion profiles** covering Diffusers, Musubi, ComfyUI and SwarmUI formats, dedicated HunyuanVideo 1.5 and Z-Image conversions, single-file and recursive folder batch processing:
 
 ![LoRA Converter tab](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/G71vAxjHtm8xuqgj4FU4t.png)
 
@@ -614,7 +636,7 @@ A unique safety net: this tool runs your dataset through the **actual Musubi Tun
 
 ### 16 — Version History
 
-The full changelog of all 44 releases through V34 now lives **inside the app** — every version in its own collapsible section with an Open / Close All button, so you always know exactly what changed and when. This app is in constant, active development: what you subscribe to today keeps getting better every single week.
+The full changelog of every release since V1 lives **inside the app** — every version in its own collapsible section with an Open / Close All button, so you always know exactly what changed and when. This app is in constant, active development: what you subscribe to today keeps getting better every single week.
 
 ![Version History tab — every release in collapsible sections](https://cdn-uploads.huggingface.co/production/uploads/6345bd89fe134dfd7a0dba40/5rKrK8K-wqUcOLmMx5C6z.png)
 
@@ -629,7 +651,7 @@ The most expensive failure in training is the one you discover 20 minutes in —
 - MiniMax H3's unsupported FP8 modes are rejected before caching or model loading; compatible ConvRot INT8 and NVFP4+AWQ formats are auto-detected.
 - Unsafe block-swap combinations and per-model block-swap limits are enforced.
 - Multi-GPU incompatibilities are caught before the run starts.
-- Optimizer and mixed-precision conflicts are explained before VRAM is allocated — including the strict Automagic2 requirements, with a recommendation to switch to Automagic3 when appropriate.
+- Optimizer and mixed-precision conflicts are explained before VRAM is allocated — including the strict Automagic2 requirements, with a recommendation to switch to Automagic3 when needed.
 - Krea 2 ConvRot conflicts with FP8, Turbo sampling and full fine-tuning are prevented outright.
 
 ## 1-Click Installation — Windows, RunPod, Massed Compute, SimplePod
@@ -653,7 +675,7 @@ The most expensive failure in training is the one you discover 20 minutes in —
 
 ## Built-In Model Downloader — Never Hunt for Model Files Again
 
-- Run **Windows_Download_Training_Model_Files.bat** (or the cloud equivalents) and choose the bundle you need, for every model the app trains: all Qwen variants and Qwen-Image 2.1, Wan 2.1 (T2V 14B / 1.3B, I2V 480p / 720p, first-last-frame, Fun-Control 1.3B / 14B) and Wan 2.2 T2V / I2V, FLUX.1 Dev, FLUX.2 Dev, Klein 9B / 4B, FLUX.3 Klein, Z-Image Base / Turbo, Ideogram 4, Krea 2, MOSS-Image, ERNIE-Image, Mage-Flow and Mage-Flow-Edit, HiDream-O1, LTX 2.3, **MiniMax H3 Training Models — Low VRAM**, Kandinsky 6 Lite and SDXL (RealVis v5). No bundle needs a Hugging Face login. Select several at once with comma lists or ranges — e.g. **1-3,5**.
+- Run **Windows_Download_Training_Model_Files.bat** (or the cloud equivalents) and choose the bundle you need, for every model the app trains: all Qwen variants and Qwen-Image 2.1, Wan 2.1 (T2V 14B / 1.3B, I2V 480p / 720p, first-last-frame, Fun-Control 1.3B / 14B) and Wan 2.2 T2V / I2V, FLUX.1 Dev, FLUX.2 Dev, Klein 9B / 4B, FLUX.3 Klein, Z-Image Base / Turbo, Ideogram 4, Krea 2, MOSS-Image, ERNIE-Image, Mage-Flow and Mage-Flow-Edit, HiDream-O1, FIBO 2.0, Anima and Anima 2.9B, Ideogram 4.6, LTX 2.3 and 2.5, **MiniMax H3 Training Models — Low VRAM**, MiniMax H3 Image, Kandinsky 6 Lite, Kandinsky S2V and SDXL (RealVis v5). No bundle needs a Hugging Face login. Select several at once with comma lists or ranges — e.g. **1-3,5**.
 - The public MiniMax H3 low-VRAM bundle is approximately 42.5 GB and needs no gated-repository login. Optional entries provide the higher-quality ConvRot INT8 text encoder and Ref2VA transformer.
 - My own downloader engine (not the Hugging Face client): up to **16 parallel connections** reaching **~1 GB/s on cloud machines**, with an automatic **aria2 → Python range-downloader → Hugging Face hub fallback chain**, retry with exponential backoff, and resume that preserves partial downloads.
 - **Integrity you can trust**: SHA-256 (or Git-SHA) verification of every file, immutable Hugging Face revision pinning, and **atomic installation** — an incomplete file can never replace a good one. Already-verified local files are reused across model folders instead of re-downloading.
@@ -665,12 +687,12 @@ The most expensive failure in training is the one you discover 20 minutes in —
 
 ## Researched Presets — Not Guesses
 
-- **Qwen Image** : LoRA + Fine-Tuning configs from my 50+ full training research runs, tiered from **6 GB to 96 GB GPUs**, in 75 / 150 / 200-epoch quality variants (folder: `Training_Presets/Qwen_Training_Configs`). 30+ result examples: [see this article](https://medium.com/@furkangozukara/qwen-image-lora-trainings-stage-1-results-and-pre-made-configs-published-as-low-as-training-with-ba0d41d76a05).
+- **Qwen Image** : LoRA + Fine-Tuning configs from my 50+ full training research runs, tiered from **6 GB to 96 GB GPUs**, in 50 / 100 / 200-epoch variants (folder: `Training_Presets/Qwen_Training_Configs`). 30+ result examples: [see this article](https://medium.com/@furkangozukara/qwen-image-lora-trainings-stage-1-results-and-pre-made-configs-published-as-low-as-training-with-ba0d41d76a05).
 - **Wan 2.2** : official configs distilled from 64+ unique research trainings — Text-to-Video, Image-to-Video and Text-to-Image, for every GPU tier (folder: `Training_Presets/Wan22_Training_Configs`).
 - **Krea 2** : LoRA presets quantize the frozen DiT with **INT8 ConvRot** (faster and slightly more accurate than Scaled FP8 at the same VRAM floor), measured per GPU tier (folder: `Training_Presets/Krea_2_Training_Configs`).
-- **MiniMax H3** : measured rank-128 LoRA presets per GPU tier (folder: `Training_Presets/MiniMax_H3_Training_Configs`).
+- **MiniMax H3** : measured LoRA presets for clips on 10 to 32 GB GPUs, rank 128 from 16 GB and rank 64 below (folder: `Training_Presets/MiniMax_H3_Training_Configs`).
 - **Every other model** : measured 6-32 GB GPU-tier presets in one folder per model inside `Training_Presets` (`FLUX_2_Training_Configs`, `FLUX_Klein_9B_Training_Configs`, `Z_Image_Base_Training_Configs`, `Ideogram_4_Training_Configs`, `LTX_2.3_Training_Configs`, `Wan_21_Training_Configs`, ...), each with a README of measured peaks and speeds. They replace the V34 demo folder.
-- Sample generation during training, TensorBoard / Weights & Biases logging with gradient statistics, exact mid-epoch training resume, checkpoint retention policies and direct Hugging Face upload are all built in.
+- Sample generation during training, TensorBoard / Weights & Biases logging with gradient statistics, training resume in the middle of an epoch, checkpoint retention policies and direct Hugging Face upload are all built in.
 
 ## Quality of Life You Will Not Find Anywhere Else
 
@@ -681,7 +703,7 @@ The most expensive failure in training is the one you discover 20 minutes in —
 - **Built-in dataset guides and normalization** — the Wan tab renders a complete dataset reference, while MiniMax H3 automatically enforces batch size 1, `17n+5` frame counts, 24 FPS and 32-pixel resolution steps.
 - **Errors and warnings surface as Gradio notice bubbles** — no more scanning terminal walls.
 - **Accurate step-speed display** almost immediately after training starts (fixed in my fork).
-- **Automagic 1 / 2 / 3 optimizers** (from Ostris AI-Toolkit) with adaptive learning rates — plus the full standard optimizer catalog, each with guidance and unsafe-combination validation before training starts.
+- **Automagic optimizers, now with Automagic5** (from Ostris AI-Toolkit) with adaptive learning rates — plus the full standard optimizer catalog, each with guidance and unsafe-combination validation before training starts.
 - **Guarded SDPA acceleration on Windows** — external FlashAttention is used only after passing real CUDA forward/backward probes, with automatic fallback, so you get maximum speed without mystery crashes.
 - **The active quantization is always visible** — training stdout states exactly which base quantization is live (e.g. "base weights quantized to ConvRot INT8 (224 Linears, fused Triton INT8 GEMM)"), so a silently slow fallback can never hide.
 
@@ -689,7 +711,7 @@ The most expensive failure in training is the one you discover 20 minutes in —
 
 ## Who Am I and Why Trust This
 
-I am Dr. Furkan Gözükara (PhD in Computer Engineering) — SECourses is my full-time work: tutorials, research and production-grade AI apps. This trainer alone has shipped **44 releases in 11 months**, each one announced with full changelogs (now built into the app itself). My configs are not copied defaults — they come from hundreds of paid-GPU research trainings that I publish and document. When something breaks upstream, my fork usually has the fix before the issue is even triaged.
+I am Dr. Furkan Gözükara (PhD in Computer Engineering) — SECourses is my full-time work: tutorials, research and production-grade AI apps. This trainer alone has had **55 updates since August 2025**, each with its changelog in the app. My configs are not copied defaults — they come from hundreds of paid-GPU research trainings that I publish and document. When something breaks upstream, my fork usually has the fix before the issue is even triaged.
 
 ## What Your Subscription Gets You
 
@@ -699,7 +721,7 @@ I am Dr. Furkan Gözükara (PhD in Computer Engineering) — SECourses is my ful
 - Private Discord support — tell me your username and get your special rank : [SECourses Discord](https://discord.com/servers/software-engineering-courses-secourses-772774097734074388).
 - Constant updates: when a new model drops, this app gets it fast — Krea 2, Ideogram 4, LTX 2.3 and MiniMax H3 were all added rapidly, with LTX 2.5 quantization following in V34.
 
-**[→ Join SECourses on Patreon and download SECourses_Musubi_Trainer_v34.zip now ←](https://www.patreon.com/cw/SECourses/membership)**
+**[→ Join SECourses on Patreon and download the latest zip file ←](https://www.patreon.com/cw/SECourses/membership)**
 
 ---
 
@@ -732,8 +754,14 @@ I am Dr. Furkan Gözükara (PhD in Computer Engineering) — SECourses is my ful
 
 ## Version History
 
-The complete changelog of all 44 releases from V1 (28 August 2025) through V34.0 (14 August 2026) is built into the app — open the **Version History** tab and expand any release. Recent highlights:
+The complete changelog from V1 (28 August 2025) on is built into the app — open the **Version History** tab and expand any release. Highlights:
 
+- **V41** — MiniMax H3 Image and Edit, Anima 2.9B, Kandinsky S2V, MiniMax H3 from photos and with full fine-tuning, 510 total presets, Automagic5, safer saving, exact LoRA resume, faster page.
+- **V40** — Ideogram 4.6 with LoRA, editing LoRA and full fine-tuning.
+- **V39.3 / V39.4** — Model Merger for every model; Skip Checkpointing presets, run control, LoRA Post-Hoc EMA.
+- **V39** — FIBO 2.0, Anima, MOSS-Image Edit, Krea 2 Turbo / Edit, Qwen-Image 2.1 Turbo, LTX 2.5 Pre-Trained.
+- **V38** — LTX 2.5 training. **V37** — FLUX.3 Klein, DoRA for every model, Best Checkpoint Finder.
+- **V36** — the unified interface, SDXL and FLUX.1. **V35** — five new models and measured presets for every GPU size.
 - **V34.0** — MiniMax H3 T2VA / FL2VA / Ref2VA video + audio LoRA training; consumer-GPU ConvRot/NVFP4 memory stack and demo presets; LTX 2.5 quantization; quantizer upgrades; full-finetune config safety and H3 reliability fixes.
 - **V32.3** — FLUX 2 Klein training fix and related demo-preset updates.
 - **V32.1** — Interface fully modernized; Automagic optimizers fully working; dataset repeat-count safety (forgotten N_ folder prefixes counted as 1 repeat with a clear notification); full version history moved into the app.
@@ -743,4 +771,4 @@ The complete changelog of all 44 releases from V1 (28 August 2025) through V34.0
 - **V29** — Torch 2.13 + CUDA 13.1 stack with self-compiled abi3 wheels; Krea 2 and Ideogram 4 training added; auto model-path detection.
 - **V25 → V27** — uv installers (~100x faster), Qwen Edit 2511, Wan 2.2 official configs, FLUX / Z-Image tabs, Model Quantizer.
 
-**Ready to train? [Join SECourses](https://www.patreon.com/cw/SECourses/membership), grab [SECourses_Musubi_Trainer_v34.zip](https://www.patreon.com/file?h=137551634&m=717993383), watch [the main tutorial](https://youtu.be/DPX3eBTuO_Y) — and your first LoRA can be training within the hour.**
+**Ready to train? [Join SECourses](https://www.patreon.com/cw/SECourses/membership), grab the latest zip file from [the Patreon post](https://www.patreon.com/posts/137551634), watch [the main tutorial](https://youtu.be/DPX3eBTuO_Y) — and your first LoRA can be training within the hour.**

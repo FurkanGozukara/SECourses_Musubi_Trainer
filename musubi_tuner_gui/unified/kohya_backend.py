@@ -172,6 +172,7 @@ OPTIMIZER_CHOICES = (
     "SGDNesterov",
     "SGDNesterov8bit",
     "Automagic3",
+    "Automagic5",
     "Automagic4",
     "AutomagicEXPERIMENT",
 )
@@ -179,6 +180,7 @@ OPTIMIZER_CHOICES = (
 AUTOMAGIC_KOHYA_CLASSES = {
     "automagic3": "musubi_tuner.optimizers.Automagic3",
     "automagic4": "musubi_tuner.optimizers.Automagic4",
+    "automagic5": "musubi_tuner.optimizers.Automagic5",
     "automagicexperiment": "musubi_tuner.optimizers.AutomagicEXPERIMENT",
 }
 _ADAFACTOR_ONLY_ARGS = ("scale_parameter", "relative_step", "warmup_init")
@@ -1595,8 +1597,13 @@ def _automagic_for_sd_scripts(optimizer_type: str, optimizer_args: list[str], v:
             and str(v["mixed_precision"] or "").strip().lower() != "fp16"
             and _int(v["num_processes"], 1) <= 1
             and not v.get("multi_gpu")
+            and not v.get("blockwise_fused_optimizers")  # its hooks step whole blocks from retained gradients
         )
         kept.append(f"fused={safe}")
+    if optimizer_type.casefold() == "automagic5" and v.get("training_mode") == FULL_FINE_TUNING_MODE:
+        # its momentum and rounding remainders are as large as a BF16 model: only what fits stays on the GPU
+        if not any(item.split("=", 1)[0].strip() == "offload_state" for item in kept):
+            kept.append("offload_state='auto'")
     return AUTOMAGIC_KOHYA_CLASSES[optimizer_type.casefold()], kept
 
 

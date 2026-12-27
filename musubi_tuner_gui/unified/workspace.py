@@ -328,7 +328,7 @@ def _same(a, b) -> bool:
 PER_BACKEND_TEXT_KEYS = frozenset(
     {
         "dit", "dit_high_noise", "vae", "video_vae", "audio_vae", "vocoder", "text_encoder", "text_encoder_qwen",
-        "text_encoder_clip", "t5", "clip", "ltx2_checkpoint", "gemma_root", "gemma_safetensors", "ltx2_text_encoder_checkpoint",
+        "text_encoder_clip", "text_encoder_omni", "t5", "clip", "ltx2_checkpoint", "gemma_root", "gemma_safetensors", "ltx2_text_encoder_checkpoint",
         "ltx2_video_vae", "ltx2_audio_vae", "training_adapter_path",
         "turbo_dit", "unconditional_dit", "blocks_to_swap", "task", "model_type", "model_version", "model_variant",
         "ltx2_mode", "model_family", "zimage_variant", "pretrained_model_name_or_path", "ae", "clip_l", "t5xxl",
@@ -397,9 +397,10 @@ def _model_file_exists(path: str) -> bool:
 
 
 class Workspace:
-    def __init__(self, category: str, *, headless: bool = False):
+    def __init__(self, category: str, *, headless: bool = False, progress_sink=None):
         self.category = category
         self.headless = headless
+        self.progress_sink = progress_sink  # shared by the whole app; build() makes one when a workspace is built alone
         self.root_id = f"ws-{category}"
         self.backends: dict[str, Backend] = {}
         for entry in entries_for(category):
@@ -1025,9 +1026,9 @@ class Workspace:
         with gr.Column(elem_classes=["ws", f"ws-{self.category}"], elem_id=self.root_id):
             gr.HTML(f"<style>{self.generated_css()}</style>", elem_classes=["ws-css"])
             # Gradio 6 re-sends a loading status to every component that was ever a progress target,
-            # on every event. All events here report progress to this one hidden element instead of
-            # their (hundreds of) outputs, which keeps every click and the status timer cheap.
-            self.progress_sink = gr.HTML("", elem_classes=["ws-sink"])
+            # on every event, and searches the component tree for each. All events here report progress to
+            # one hidden element (the app's, at the top of the page) instead of their (hundreds of) outputs.
+            self.progress_sink = self.progress_sink or gr.HTML("", elem_classes=["ws-sink"])
             state_value = json.dumps(self.attrs(entry, mode, False, values), sort_keys=True)
             self.state_html = gr.HTML(state_value, js_on_load=STATE_JS.replace("__ROOT__", self.root_id), elem_classes=["ws-state"])
             self._track(self.state_html, value=state_value)

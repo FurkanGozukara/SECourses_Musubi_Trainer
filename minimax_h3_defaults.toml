@@ -1,5 +1,5 @@
 # MiniMax H3 Video Training Tab Default Configuration
-# SECourses Musubi Trainer - MiniMax H3 T2VA/FL2VA/Ref2VA LoRA training defaults
+# SECourses Musubi Trainer - MiniMax H3 T2VA/FL2VA/Ref2VA training defaults
 # Tuned for lowest VRAM at best quality: pruned ConvRot INT8 FL2VA DiT (~21 GB, auto-detected),
 # NVFP4+AWQ Qwen3-VL text encoder streamed from CPU, H2D-only block swap 48/50,
 # rank-128 LoRA at LR 1e-4 with the guidance-distillation countermeasure (scale 4, sigma-min 0.15).
@@ -16,8 +16,10 @@ multi_gpu = false
 gpu_ids = "0"
 main_process_port = 0
 extra_accelerate_launch_args = ""
+training_mode = "LoRA Training"
 task = "t2va"
 dit = ""
+training_adapter_path = ""
 video_vae = ""
 audio_vae = ""
 text_encoder = ""
@@ -36,6 +38,11 @@ block_swap_ring_size = 2
 gradient_checkpointing = true
 gradient_checkpointing_cpu_offload = false
 gradient_checkpointing_skip_blocks = 0
+full_bf16 = true
+fused_backward_pass = true
+adafactor_triton = false
+block_swap_trainable_ring = true
+mem_eff_save = true
 dataset_config_mode = "Generate from Folder Structure"
 dataset_config = ""
 parent_folder_path = ""
@@ -54,6 +61,10 @@ dataset_frame_stride = 1
 dataset_frame_sample = 1
 dataset_max_frames = 345
 allow_experimental_duration = false
+use_control_images = false
+control_directory_name = "control_images"
+control_image_indices = "0"
+control_target_index = 24
 video_only = false
 audio_loss_weight = 1.0
 cache_latents = true
@@ -135,6 +146,7 @@ sample_at_first = false
 sample_prompts = ""
 width = 512
 height = 512
+h3_sample_output = "auto"
 sample_num_frames = 124
 sample_steps = 30
 sample_seed = 42

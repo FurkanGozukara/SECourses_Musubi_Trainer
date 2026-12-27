@@ -23,6 +23,7 @@ FOLDERS = {
     "MOSS_Image_Training_Configs": ("image_models", "moss_image"),
     "HiDream_O1_Training_Configs": ("image_models", "hidream_o1"),
     "Kandinsky_6_Training_Configs": ("image_models", "kandinsky6"),
+    "Kandinsky_S2V_Training_Configs": ("image_models", "kandinsky6"),
     "LTX_2.3_Training_Configs": ("ltx2", None),
     "LTX_2.5_Training_Configs": ("ltx2", None),
     "FLUX_2_Training_Configs": ("other", None),
@@ -34,6 +35,8 @@ FOLDERS = {
     "Ideogram_4_Training_Configs": ("other", None),
     "Wan_21_Training_Configs": ("other", None),
     "MiniMax_H3_Training_Configs": ("other", None),
+    "MiniMax_H3_Image_Training_Configs": ("image_models", "minimax_h3_image"),
+    "MiniMax_H3_Image_Edit_Training_Configs": ("image_models", "minimax_h3_image"),
 }
 
 
@@ -149,3 +152,18 @@ def test_no_shipped_preset_names_a_machine_specific_model_path():
 def test_tier_pattern_matches_shipped_naming():
     assert TIER_PATTERN.search("24_GB_GPUs_21.3_GB_Quality_1.toml")
     assert re.search(r"Quality_\d", "8_GB_GPUs_6.4_GB_Quality_3.toml")
+
+
+def test_estimated_and_photo_presets_say_so_in_both_pickers():
+    from musubi_tuner_gui import preset_library
+
+    folder = os.path.join(preset_root(), "MiniMax_H3_Training_Configs")
+    entries = {os.path.basename(entry.path): entry for entry in preset_library._scan(folder, os.path.getmtime(folder))}
+    photos = {name: entry for name, entry in entries.items() if entry.images_only}
+    assert photos
+    from musubi_tuner_gui.unified.presets import _shipped_label
+
+    for name, entry in entries.items():
+        for label in (entry.label, _shipped_label(entry)):
+            assert ("photos only, no clips" in label) == (name in photos), label
+            assert ("estimated peak" in label) == ("estimated peak" in entry.description), label

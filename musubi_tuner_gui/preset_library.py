@@ -81,11 +81,33 @@ class PresetEntry:
         return (self.mode != "LoRA", self.mode, self.tier_gb if self.tier_gb is not None else 999.0, self.label)
 
     @property
+    def images_only(self) -> bool:
+        """MiniMax H3 presets tuned on images alone (``..._Images.toml``): their resolution does not fit clips in the tier."""
+        return is_images_only(self.path)
+
+    @property
+    def peak_text(self) -> str:
+        """``peak 21.7 GB``, or ``estimated peak ...`` for a preset whose description says that it was not measured."""
+        if self.used_gb is None:
+            return ""
+        return f"{peak_word(self.description)} {self.used_gb:g} GB"
+
+    @property
     def preference(self):
-        """Lower is better: best quality first, regular before Low-RAM variants, then the faster (bigger) preset."""
-        return (self.quality if self.quality is not None else 99, self.low_ram, -(self.used_gb or 0.0), self.label)
+        """Lower is better: presets for clips before images-only ones, best quality first, regular before Low-RAM
+        variants, then the faster (bigger) preset."""
+        return (self.images_only, self.quality if self.quality is not None else 99, self.low_ram, -(self.used_gb or 0.0), self.label)
 
 
+def is_images_only(path: str) -> bool:
+    return os.path.splitext(os.path.basename(path))[0].lower().endswith("_images")
+
+
+def peak_word(description: str) -> str:
+    return "estimated peak" if "estimated peak" in description else "peak"
+
+
+IMAGES_ONLY_TEXT = "photos only, no clips"
 TRAINING_PRESETS_DIRNAME = "Training_Presets"
 
 
@@ -217,19 +239,22 @@ def _entry_for(folder: str, path: str) -> PresetEntry:
     )
     quality_match = QUALITY_PATTERN.search(filename) or LEGACY_QUALITY_PATTERN.search(filename)
     tier_text = f"{tier:g} GB GPUs" if tier is not None else filename.replace("_", " ")
-    used_text = f" · peak {used:g} GB" if used is not None else ""
+    description = _read_description(path)
+    used_text = f" · {peak_word(description)} {used:g} GB" if used is not None else ""
     pieces = [mode, tier_text + used_text]
     if subgroup:
         pieces.append(subgroup)
     if details and match:
         pieces.append(details)
+    if is_images_only(path):
+        pieces.append(IMAGES_ONLY_TEXT)
     return PresetEntry(
         path=os.path.abspath(path),
         label=" · ".join(pieces),
         mode=mode,
         tier_gb=tier,
         used_gb=used,
-        description=_read_description(path),
+        description=description,
         family=family,
         quality=int(quality_match.group("quality")) if quality_match else None,
         low_ram="low_ram" in filename.lower(),
@@ -474,7 +499,7 @@ class PresetLibrary:
                     interactive=True,
                     allow_custom_value=False,
                     info=(
-                        "Measured presets: every one keeps at least 1.5 GB of VRAM free. Apply loads it like the 📥 Load button."
+                        "Presets named by GPU size and VRAM peak. Apply loads it like the 📥 Load button."
                         if any(entry.tier_gb is not None for entry in entries)
                         else "Researched presets, named by the VRAM they use. Apply loads it like the 📥 Load button."
                         if has_presets

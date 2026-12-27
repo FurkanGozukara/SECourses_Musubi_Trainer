@@ -154,8 +154,13 @@ def normalize_image_training_parameters(
                 "Fused backward pass requires the Adafactor optimizer. Apply a Full Fine-Tuning / DreamBooth GPU preset "
                 "(they use Adafactor), set Optimizer Type to AdaFactor, or turn Fused Backward Pass off."
             )
-        if num_processes != 1:
-            raise ValueError("Fused backward pass is not supported for multi-process full-DiT fine-tuning.")
+        # Multi GPU with an empty process count: accelerate starts one process per GPU
+        if num_processes != 1 or (bool(param_dict.get("multi_gpu", False)) and not param_dict.get("num_processes")):
+            raise ValueError(
+                "Fused backward pass is not supported for multi-process full-DiT fine-tuning: it updates the weights before the GPUs "
+                "average their gradients. Set Number of Processes to 1 and turn Multi GPU off, or turn Fused Backward Pass off "
+                "(needs more VRAM)."
+            )
         if gradient_accumulation_steps != 1:
             raise ValueError("Fused backward pass requires gradient_accumulation_steps=1.")
         if mixed_precision == "fp16":
@@ -163,10 +168,10 @@ def normalize_image_training_parameters(
     if patch_optimizer:
         if blocks_to_swap < 1:
             raise ValueError("Optimizer parameter patching requires blocks_to_swap to be greater than 0.")
-        if optimizer_type not in {"adafactor", "adamw", "automagic", "automagic3", "automagic4", "automagicexperiment"}:
+        if optimizer_type not in {"adafactor", "adamw", "automagic", "automagic3", "automagic4", "automagic5", "automagicexperiment"}:
             raise ValueError(
                 "Optimizer parameter patching supports Adafactor, AdamW, Automagic, and non-fused Automagic3 / Automagic4 /"
-                " AutomagicEXPERIMENT."
+                " Automagic5 / AutomagicEXPERIMENT."
             )
     if fused_backward and patch_optimizer:
         raise ValueError("Select either fused backward pass or optimizer parameter patching, not both.")

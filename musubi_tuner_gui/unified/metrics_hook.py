@@ -17,6 +17,10 @@ def _record_lr(optimizer, *_args, **_kwargs) -> None:
     try:
         group = optimizer.param_groups[0]
         lr = group.get("lr")
+        # Automagic adapts its own rate and leaves the group's "lr" at the start value
+        adapted = getattr(optimizer, "get_learning_rates", None)
+        if callable(adapted):
+            lr = (adapted() or [lr])[0]
         if hasattr(lr, "item"):
             lr = lr.item()
         if lr is None:

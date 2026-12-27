@@ -26,6 +26,7 @@ from musubi_tuner_gui.image_models_gui import (
     mage_flow_tab,
     moss_image_tab,
     fibo2_tab,
+    minimax_h3_image_tab,
     qwen_image_21_tab,
 )
 from musubi_tuner_gui.image_captioning_gui import image_captioning_tab
@@ -132,6 +133,8 @@ def initialize_ui_interface(config_manager, headless, release_info, readme_conte
                         moss_image_tab(headless=headless, config=config_manager.get_config_for_tab("moss_image"))
                     with gr.Tab("FIBO 2.0 ✨"):
                         fibo2_tab(headless=headless, config=config_manager.get_config_for_tab("fibo2"))
+                    with gr.Tab("MiniMax H3 Image ✨"):
+                        minimax_h3_image_tab(headless=headless, config=config_manager.get_config_for_tab("minimax_h3_image"))
                     with gr.Tab("HiDream-O1 ✨"):
                         hidream_o1_tab(headless=headless, config=config_manager.get_config_for_tab("hidream_o1"))
 

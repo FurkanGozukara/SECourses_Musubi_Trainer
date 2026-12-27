@@ -24,6 +24,7 @@ TAB_DEFAULT_FILES = {
     "flux3_klein": None,
     "moss_image": None,
     "fibo2": None,
+    "minimax_h3_image": None,
     "anima": None,
     "hidream_o1": None,
     "kandinsky6": None,

@@ -172,6 +172,18 @@ LEGACY_BACKENDS: dict[str, LegacyBackend] = {
             defaults_tab="fibo2",
         ),
         LegacyBackend(
+            "minimax_h3_image",
+            "MiniMax H3 Image",
+            "musubi_tuner_gui.image_models_gui",
+            "gui_actions",
+            "train_model",
+            "musubi_tuner_gui.image_models_gui",
+            "minimax_h3_image_tab",
+            spec_key="minimax_h3_image",
+            executor_style="dict",
+            defaults_tab="minimax_h3_image",
+        ),
+        LegacyBackend(
             "anima",
             "Anima",
             "musubi_tuner_gui.image_models_gui",

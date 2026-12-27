@@ -40,7 +40,7 @@ Before finishing a new trainer:
 
 ## Guardrail 2: Training-mode round-trip (LoRA vs. Full Fine-Tuning)
 
-Applies to any trainer that offers both a LoRA mode and a Full Fine-Tuning / DreamBooth mode (currently: FLUX, FLUX.2, FLUX Klein, Qwen Image, Qwen-Image 2.1, HiDream-O1, Z-Image, Ideogram 4, Krea 2, LTX 2.3). Skip this guardrail only if the new trainer is LoRA-only (like ERNIE-Image, Mage-Flow, Kandinsky 6, MiniMax H3) or has its full-finetune mode fully disabled in the UI (like Wan currently does).
+Applies to any trainer that offers both a LoRA mode and a Full Fine-Tuning / DreamBooth mode (currently: FLUX, FLUX.2, FLUX Klein, Qwen Image, Qwen-Image 2.1, HiDream-O1, Z-Image, Ideogram 4 / 4.6, Krea 2, MOSS-Image, FIBO 2.0, Anima, LTX 2.3 / 2.5, Kandinsky 6, MiniMax H3, MiniMax H3 Image). Skip this guardrail only if the new trainer is LoRA-only (like ERNIE-Image, Mage-Flow, FLUX.3 Klein, Kandinsky S2V) or has its full-finetune mode fully disabled in the UI (like Wan currently does).
 
 ### Rule
 
@@ -389,6 +389,7 @@ The ConvRot INT8 Linear was an `autograd.Function`, which broke every compiled b
 
 - A trainer that quantizes the DiT while loading (scaled FP8, ConvRot INT8) merges `--base_weights` in that load (`load_safetensors_with_lora_and_fp8` with the LoRA weight hook) and sets `_base_weights_merged_at_load`, so the training loop's post-load merge is skipped.
 - Every module of a base-weights file must match a layer of the DiT (keys converted to the trainer's names first); the load-time merge alone only warns about unused keys.
+- A file that is already INT8 cannot take the merge: there the adapter runs as a frozen network beside the layers (`training/base_weights_sampling.LiveBaseWeights`), on in training and off in samples.
 
 ### Why this exists
 
@@ -514,3 +515,155 @@ The ring's phase detection only finished rank 0, so a backward ending at rank r 
 ### Regression check
 
 `musubi-tuner/tests/test_trainable_ring_truncated_backward.py` (the ring's own wait sequence for backwards ending at ranks 1-5, and the real Kandinsky 6 path against resident training).
+
+---
+
+## Guardrail 33: An optimizer's own methods are not on Accelerate's wrapper
+
+### Rule
+
+- Code in a training loop that calls anything beyond `step` / `zero_grad` / `state_dict` on an optimizer takes the raw optimizer: `getattr(optimizer, "optimizer", optimizer)`.
+
+### Why this exists
+
+`AcceleratedOptimizer` forwards no custom method. Automagic's `get_avg_learning_rate()` raised AttributeError on the first logged step of any run with a tracker, and tests with a bare optimizer did not show it.
+
+### Required implementation pattern
+
+`training/trainer_logging.py::generate_step_logs`. A block-swap or ring check that asks for a fused optimizer uses `optimizers.factory.automagic_runs_fused(args)` beside `args.fused_backward_pass`, never the flag alone.
+
+### Regression check
+
+`musubi-tuner/tests/test_automagic5.py::test_step_logs_read_the_optimizer_through_accelerates_wrapper` and `::test_block_swap_checks_know_when_an_automagic_is_fused`.
+
+---
+
+## Guardrail 34: Fused-optimizer hooks look up their parameter group when they run
+
+### Rule
+
+- A post-accumulate-grad hook keeps the index of its group and reads `optimizer.param_groups[index]` in the hook. It never keeps the group's dict.
+
+### Why this exists
+
+`--resume` runs after the hooks are installed, and `optimizer.load_state_dict()` replaces the `param_groups` dicts. A hook with the old dict trains on with the learning rate from before the resume, without a message (`kandinsky6_train.py`, `training/dense_trainer.py`, `training/full_finetune.py` until V41).
+
+### Required implementation pattern
+
+`make_hook(parameter, group_index)` in `kandinsky6_train.py`.
+
+### Regression check
+
+`musubi-tuner/tests/test_full_finetune_resume.py::test_fused_hooks_use_the_resumed_learning_rate`.
+
+---
+
+## Guardrail 35: A choice every process must share does not come from its own random stream
+
+### Rule
+
+- Code that every process must do alike (which expert trains, whether a layer is dropped, stochastic rounding) does not take its choice from torch's generator without sharing it.
+
+### Why this exists
+
+Since V41 each GPU has its own torch stream, so that it draws its own noise and timesteps. A choice drawn per process makes the processes train different things, or wait for each other forever.
+
+### Required implementation pattern
+
+Broadcast process 0's choice, or use the shared optimizer stream of `training/process_seed.py`; average gradients with `process_seed.reduce_gradients`, which fills in zeros where only some processes have a gradient.
+
+### Regression check
+
+`musubi-tuner/tests/test_per_process_seed.py` (with real two-process runs).
+
+---
+
+## Guardrail 36: DiT inputs require gradients under gradient checkpointing
+
+### Rule
+
+- Keep `requires_grad_(True)` on the DiT's inputs when gradient checkpointing is on, also when an upstream port drops it.
+
+### Why this exists
+
+Without it, a LoRA on only the later blocks lets the H2D-only block-swap ring evict weights before the recompute needs them (AkaneTendo25 issue #127). It was read in the code; no run of ours failed on it.
+
+### Regression check
+
+None yet: a CUDA test with H2D-only swap and a LoRA on the last blocks only is missing.
+
+---
+
+## Guardrail 37: A distilled model with one output head per sigma trains only its own sigmas
+
+### Rule
+
+- Training draws only the sigmas the model has a head for, equally often, each through its own head.
+
+### Why this exists
+
+MiniMax H3 Image has six heads for six steps. A shared timestep sampler would train sigmas no head stands for and mix the heads. Head 0 is part of every head, so leaving sigmas out with min / max timestep still moves all of them.
+
+### Required implementation pattern
+
+`minimax_h3/pdd.py` and `minimax_h3_image_train_network.py`.
+
+### Regression check
+
+`musubi-tuner/tests/test_minimax_h3_image.py::test_training_draws_only_the_six_sigmas` and `::test_every_head_changes_only_its_own_sigma_and_head_zero_all_of_them`.
+
+---
+
+## Guardrail 38: The recorded schema follows every settings change
+
+### Rule
+
+- Regenerate `unified/legacy_schema.json` after adding, removing or moving a setting in any trainer tab, before anything is trained through the unified UI.
+
+### Why this exists
+
+The schema maps settings by position. While it lacked two new Wan settings, every later value landed in the wrong setting: Learning Rate 0, Optimizer "True", with no error.
+
+### Regression check
+
+`tests/test_unified_ui.py::test_schema_matches_wan_and_every_spec_driven_trainer` and `::test_schema_matches_the_trainer_modules`.
+
+---
+
+## Guardrail 39: A training state records its position
+
+### Rule
+
+- Every saved state, the end state too, records step, epoch and position in the epoch (`resume_metadata.json`). A change to a training loop's random draws, data loader or saving keeps this true: N steps in one go equal N/2 steps plus a resume.
+
+### Why this exists
+
+The `trainer_base` loop knew a position only from the fine-tuning trainers. Resumed LoRA runs loaded weights and optimizer but started at step 0, trained the full number of steps again and numbered their files from 1 again. The extended loop kept the step but shuffled the half finished epoch anew: of 12 images 2 came twice and 2 never.
+
+### Required implementation pattern
+
+`musubi-tuner/src/musubi_tuner/training/resume_position.py`, used by `trainer_base.py` and the extended `training_loop.py`.
+
+### Regression check
+
+`musubi-tuner/tests/test_trainer_base_resume.py`.
+
+---
+
+## Guardrail 40: Trained weights are saved without a second copy and under a temporary name
+
+### Rule
+
+- Write trained weights through `utils/checkpoint_save.py` (`partial_file`, `save_full_model`; sd-scripts: `library/checkpoint_save.py`). Never build a whole file in memory (`safetensors.torch.save`).
+
+### Why this exists
+
+Every LoRA save built the complete file a second time in memory, only for two metadata hashes. At Windows' memory limit (RAM plus page file) that allocation fails inside safetensors' Rust code and ends the process: no Python handler can save the weights, and the training since the last save is lost.
+
+### Required implementation pattern
+
+`safetensors_hashes` (tensor by tensor), `partial_file` (`<name>.partial`, then `os.replace`; an error keeps the older file), `warn_if_short` (one line, the save is still tried).
+
+### Regression check
+
+`musubi-tuner/tests/test_checkpoint_save.py`, `sd-scripts/tests/test_checkpoint_save.py`, `tests/test_partial_checkpoints.py`.

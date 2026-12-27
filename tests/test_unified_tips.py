@@ -25,6 +25,7 @@ if APP_DIR not in sys.path:
 import musubi_tuner_gui.torch_compat  # noqa: E402,F401  (same import order as the app)
 
 from musubi_tuner_gui import preset_library  # noqa: E402
+from musubi_tuner_gui.unified import links  # noqa: E402
 from musubi_tuner_gui.unified import presets as P  # noqa: E402
 from musubi_tuner_gui.unified.backends import get_backend  # noqa: E402
 from musubi_tuner_gui.unified.hints import MODEL_HINTS  # noqa: E402
@@ -219,10 +220,13 @@ def _flux2_split_maximum(model_version: str) -> int:
     raise AssertionError(f"FLUX.2 {model_version}: the split code accepts any block count")
 
 
-def _largest_accepted(spec, mode: str, maximum: int) -> int:
+def _largest_accepted(spec, mode: str, maximum: int, card=None) -> int:
     """image_models_gui: the largest block count the tab's own validation accepts with the defaults (Kandinsky 6
     Lite, the default DiT, allows fewer than the Pro maximum of the spec)."""
-    values = _defaults(next(entry for entry in ENTRIES if entry.backend == spec.key), mode)
+    card = card or next(entry for entry in ENTRIES if entry.backend == spec.key)
+    values = _defaults(card, mode)
+    values.update(card.fixed)
+    values.update(links.on_load(card.backend, card.fixed, card.default_overrides, values, False))
     if not values.get("dit"):
         values["dit"] = spec.model_path("dit").filename  # the checkpoint the tab points at by default
     accepted = None
@@ -260,7 +264,7 @@ def _swap_maximum(entry_key: str, mode: str) -> int:
     if name in image_models_gui.ARCHITECTURES:
         spec = image_models_gui.get_spec(name)
         maximum = spec.max_blocks_to_swap_full if mode == FULL else spec.max_blocks_to_swap
-        return _largest_accepted(spec, mode, maximum) if spec.validate is not None else maximum
+        return _largest_accepted(spec, mode, maximum, entry) if spec.validate is not None else maximum
     if name == "ltx2":
         from musubi_tuner_gui import ltx2_lora_gui
 

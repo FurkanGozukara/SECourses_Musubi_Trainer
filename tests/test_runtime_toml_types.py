@@ -71,6 +71,21 @@ def test_wan_refuses_more_block_swap_than_the_model_has_before_caching(task, max
         wan_lora_gui.validate_wan_block_swap_options({"task": task, "blocks_to_swap": maximum + 1})
 
 
+def test_wan_refuses_fp8_with_convrot_int8_and_writes_the_int8_choice(tmp_path):
+    for fp8 in ("fp8_base", "fp8_scaled"):
+        with pytest.raises(ValueError, match="ConvRot INT8 cannot be combined with FP8"):
+            wan_lora_gui.validate_wan_quantization({"convrot_int8": True, fp8: True})
+    wan_lora_gui.validate_wan_quantization({"convrot_int8": True, "fp8_base": False, "fp8_scaled": False})
+    wan_lora_gui.validate_wan_quantization({"fp8_base": True, "fp8_scaled": True})  # presets from before the option
+
+    config = tmp_path / "wan.toml"
+    SaveConfigFileToRun([("convrot_int8", True), ("convrot_int8_bwd", "int8"), ("dit", "dit.safetensors")], str(config))
+    data = toml.load(config)
+    assert data["convrot_int8"] is True and data["convrot_int8_bwd"] == "int8"
+    SaveConfigFileToRun([("convrot_int8", False), ("convrot_int8_bwd", "bf16"), ("dit", "dit.safetensors")], str(config))
+    assert "convrot_int8" not in toml.load(config)
+
+
 def test_wan_save_keeps_every_base_weight_multiplier(tmp_path):
     config = tmp_path / "wan.toml"
     wan_lora_gui.save_wan_configuration(False, str(config), [("base_weights_multiplier", [1.0, 0.5]), ("base_weights", ["C:/a.safetensors", "C:/b.safetensors"])])

@@ -43,6 +43,18 @@ QUANT_FORMAT_FP8 = "FP8 (E4M3)"
 QUANT_FORMAT_INT8 = "INT8"
 QUANT_FORMAT_NVFP4 = "NVFP4 (FP4 E2M1)"
 QUANT_FORMAT_MXFP8 = "MXFP8 (Microscaling)"
+QUANT_FORMAT_W6A8 = "W6A8 (6-bit ConvRot)"
+QUANT_FORMAT_W4A4 = "W4A4 (4-bit ConvRot)"
+QUANT_FORMAT_CHOICES = [
+    QUANT_FORMAT_FP8,
+    QUANT_FORMAT_INT8,
+    QUANT_FORMAT_W6A8,
+    QUANT_FORMAT_W4A4,
+    QUANT_FORMAT_NVFP4,
+    QUANT_FORMAT_MXFP8,
+]
+# ConvRot is part of these formats: the converter picks the rotation group, so the INT8 ConvRot controls do not apply.
+BUILT_IN_CONVROT_FORMATS = {QUANT_FORMAT_W6A8, QUANT_FORMAT_W4A4}
 
 PRESET_CUSTOM = "Custom (manual)"
 PRESET_FAST = "FP8 Simple (Fast / Native)"
@@ -55,6 +67,8 @@ PRESET_INT8_CONVROT = "INT8 ConvRot (Balanced / Native / Recommended)"
 PRESET_INT8_CONVROT_HQ = "INT8 ConvRot Learned (Best Quality / Slow)"
 PRESET_FLUX_KLEIN_INT8_HQ = "FLUX.2 Klein 9B INT8 ConvRot HQ (Measured)"
 PRESET_FLUX_KLEIN_INT4_HQ = "FLUX.2 Klein 9B INT4 ConvRot HQ (Packed W4A8 Compact)"
+PRESET_W6A8 = "W6A8 ConvRot (6-bit / 25% Smaller Than INT8)"
+PRESET_W4A4 = "W4A4 ConvRot (4-bit / Smallest / Experimental)"
 PRESET_MXFP8_BALANCED = "MXFP8 (Native / Blackwell)"
 PRESET_NVFP4_BALANCED = "NVFP4 (Native / Blackwell / Experimental)"
 PRESET_FP8_SCALED = "FP8 Learned (Reference / Native Compute)"
@@ -66,6 +80,8 @@ QUALITY_PRESET_CHOICES = [
     PRESET_FLUX_KLEIN_INT4_HQ,
     PRESET_INT8_CONVROT,
     PRESET_INT8_CONVROT_HQ,
+    PRESET_W6A8,
+    PRESET_W4A4,
     PRESET_INT8_TENSOR,
     PRESET_FAST,
     PRESET_NORMAL,
@@ -294,6 +310,20 @@ FORMAT_DEFAULTS = {
         "low_memory": True,
         "save_quant_metadata": True,
     },
+    **{
+        name: {
+            "comfy_quant": True,
+            "full_precision_matrix_mult": False,
+            "scaling_mode": "tensor",
+            "block_size": None,
+            "convrot": False,
+            "convrot_group_size": 256,
+            "dynamic_convrot": False,
+            "low_memory": True,
+            "save_quant_metadata": True,
+        }
+        for name in (QUANT_FORMAT_W6A8, QUANT_FORMAT_W4A4)
+    },
     QUANT_FORMAT_MXFP8: {
         "comfy_quant": True,
         "full_precision_matrix_mult": False,
@@ -317,6 +347,8 @@ FORMAT_DEFAULTS = {
         "save_quant_metadata": True,
     },
 }
+# convert_to_quant's DEFAULT_CHUNK_ELEM_BUDGET: weights (rows x columns) of a layer processed at a time
+DEFAULT_CHUNK_BUDGET = 4194304
 MANUAL_QUANT_DEFAULTS = {
     "calib_samples": 3072,
     "optimizer": "prodigy",
@@ -366,6 +398,8 @@ def _load_model_filters() -> Dict[str, Dict[str, object]]:
             "category": "text",
             "alias_for": "qwen_vlm",
         },
+        "umt5": {"help": "UMT5 text encoder", "category": "text"},
+        "wevisone_vl": {"help": "WeVisOne-VL", "category": "text"},
         "t5xxl": {"help": "T5-XXL text encoder", "category": "text"},
         "mistral": {"help": "Mistral text encoder", "category": "text"},
         "visual": {"help": "Visual encoder", "category": "text"},
@@ -382,8 +416,13 @@ def _load_model_filters() -> Dict[str, Dict[str, object]]:
         "radiance": {"help": "Radiance diffusion", "category": "diffusion"},
         "krea2": {"help": "Krea 2 diffusion model", "category": "diffusion"},
         "ideogram4": {"help": "Ideogram 4 diffusion model", "category": "diffusion"},
+        "direct3d": {"help": "Direct3D-v3", "category": "diffusion"},
+        "trellis2": {"help": "TRELLIS.2", "category": "diffusion"},
+        "minimax_music3": {"help": "MiniMax-Music-3 DiT", "category": "diffusion"},
         "wan": {"help": "WAN video model", "category": "video"},
         "hunyuan": {"help": "Hunyuan video model", "category": "video"},
+        "minimaxh3": {"help": "MiniMax H3 video model", "category": "video"},
+        "seedvr2": {"help": "SeedVR2", "category": "video"},
         "ltx2": {"help": "LTX v2 / v2.3 video model", "category": "video"},
         "ltx2_3": {"help": "LTX 2.3 video model", "category": "video"},
         "ltxv2": {"help": "LTXv2 video model", "category": "video"},
@@ -392,6 +431,13 @@ def _load_model_filters() -> Dict[str, Dict[str, object]]:
         "ernie_image": {"help": "ERNIE Image diffusion transformer", "category": "image"},
         "zimage": {"help": "Z-Image", "category": "image"},
         "zimage_refiner": {"help": "Z-Image Refiner", "category": "image"},
+        "moss_image": {"help": "MOSS-Image", "category": "image"},
+        "fibo2": {"help": "FIBO 2.0", "category": "image"},
+        "pan2": {"help": "PAN2", "category": "image"},
+        "pixeldit": {"help": "PixelDiT", "category": "image"},
+        "mage_flow": {"help": "Mage-Flow", "category": "image"},
+        "ming_image": {"help": "Ming-Image", "category": "image"},
+        "hidream_o1": {"help": "HiDream-O1-Image", "category": "image"},
     }
 
 
@@ -418,12 +464,15 @@ MODEL_PRESET_DISPLAY_NAMES = {
     "boogu": "Boogu-Image",
     "distillation_large": "Chroma / Distilled (Large)",
     "distillation_small": "Chroma / Distilled (Small)",
+    "direct3d": "Direct3D-v3",
     "ernie_image": "ERNIE Image",
+    "fibo2": "FIBO 2.0",
     "flux1": "FLUX.1",
     "flux2": "FLUX.2",
     "flux_klein": "FLUX 2 Klein Models",
     "gemma4": "Gemma 4 Text/Multimodal",
     "generic_text": "Generic Text Encoder (Input Scales Only)",
+    "hidream_o1": "HiDream-O1",
     "hunyuan": "Hunyuan Video 1.5",
     "ideogram4": "Ideogram 4",
     "krea2": "Krea 2 (Raw/Turbo)",
@@ -432,15 +481,26 @@ MODEL_PRESET_DISPLAY_NAMES = {
     "ltx2": "LTX (2 / 2.3)",
     "ltx2_3": "LTX 2.3 (INT8 ConvRot Learned HQ)",
     "ltx2_5": "LTX 2.5",
+    "mage_flow": "Mage-Flow",
+    "ming_image": "Ming-Image",
+    "minimax_music3": "MiniMax Music 3",
+    "minimaxh3": "MiniMax H3",
     "mistral": "Mistral Text Encoder",
+    "moss_image": "MOSS-Image",
     "nerf_large": "NeRF (Large)",
     "nerf_small": "NeRF (Small)",
+    "pan2": "PAN2",
+    "pixeldit": "PixelDiT",
     "qwen": "Qwen Image / Edit (2509, 2511, 2512)",
     "qwen_vlm": "Qwen VLM (Qwen3.5 and newer)",
     "radiance": "Radiance",
+    "seedvr2": "SeedVR2",
     "t5xxl": "T5-XXL",
+    "trellis2": "TRELLIS.2",
+    "umt5": "UMT5",
     "visual": "Visual Encoder",
     "wan": "WAN (2.1 / 2.2)",
+    "wevisone_vl": "WeVisOne-VL",
     "zimage": "Z-Image",
     "zimage_refiner": "Z-Image Refiner",
 }
@@ -471,8 +531,10 @@ PRIMARY_MODEL_PRESET_VALUES = {
     "boogu",
     "ernie_image",
     "flux1",
+    "fibo2",
     "flux2",
     "gemma4",
+    "hidream_o1",
     "hunyuan",
     "ideogram4",
     "krea2",
@@ -480,6 +542,9 @@ PRIMARY_MODEL_PRESET_VALUES = {
     "ltx2_3",
     "ltx2_5",
     "ltxv2",
+    "mage_flow",
+    "minimaxh3",
+    "moss_image",
     "qwen",
     "qwen_vlm",
     "wan",
@@ -515,7 +580,8 @@ SCALING_MODE_INFO = (
     "Block uses one scale per 2D block: usually the best quality of these modes on uneven weights, especially for "
     "INT8 blockwise, but it adds scale metadata, requires QuantOps, and needs dimensions divisible by the block size. Some models "
     "are layer-sensitive; for FP8 runs, the Krea 2 preset keeps its main attention and MLP projections on FP8 tensor scaling. "
-    "NVFP4 and MXFP8 use fixed internal block microscaling, so their generic Scaling Mode control is locked to tensor."
+    "NVFP4 and MXFP8 use fixed internal block microscaling, and W6A8 and W4A4 bring their own scales and ConvRot, so their "
+    "generic Scaling Mode control is locked to tensor."
 )
 
 BLOCK_SIZE_INFO = (
@@ -531,20 +597,38 @@ DYNAMIC_CONVROT_INFO = (
     "experimental option that can select a different layout per layer. It is ignored outside INT8 row-wise."
 )
 
+CHUNK_BUDGET_INFO = (
+    "Weights of a large layer that are processed at a time. Smaller values lower the VRAM peak and take a little longer; "
+    "0 processes whole layers at once."
+)
+
+OOM_FALLBACK_INFO = (
+    "Only for learned FP8 / INT8 rounding: when a layer still runs out of VRAM after its retries, finish that layer on the "
+    "CPU instead of stopping the conversion."
+)
+
+OOM_FALLBACK_SIMPLE_INFO = (
+    "Use simple rounding for a layer that moved to the CPU. Learned rounding on the CPU can take very long. Needs CPU Fallback."
+)
+
 SCALING_MODE_CHOICES = ["tensor", "row", "block"]
 CUSTOM_SCALING_MODE_CHOICES = [None] + SCALING_MODE_CHOICES
-FIXED_SCALING_QUANT_FORMATS = {QUANT_FORMAT_NVFP4, QUANT_FORMAT_MXFP8}
+FIXED_SCALING_QUANT_FORMATS = {QUANT_FORMAT_NVFP4, QUANT_FORMAT_MXFP8} | BUILT_IN_CONVROT_FORMATS
 FORMAT_SCALING_MODE_CHOICES = {
     QUANT_FORMAT_FP8: SCALING_MODE_CHOICES,
     QUANT_FORMAT_INT8: SCALING_MODE_CHOICES,
     QUANT_FORMAT_NVFP4: ["tensor"],
     QUANT_FORMAT_MXFP8: ["tensor"],
+    QUANT_FORMAT_W6A8: ["tensor"],
+    QUANT_FORMAT_W4A4: ["tensor"],
 }
 QUANT_TYPE_TO_FORMAT = {
     "fp8": QUANT_FORMAT_FP8,
     "int8": QUANT_FORMAT_INT8,
     "nvfp4": QUANT_FORMAT_NVFP4,
     "mxfp8": QUANT_FORMAT_MXFP8,
+    "w6a8": QUANT_FORMAT_W6A8,
+    "int4": QUANT_FORMAT_W4A4,
 }
 
 
@@ -620,7 +704,7 @@ def _quantized_checkpoint_markers(path: str) -> List[str]:
         markers.append("_quantization_metadata header")
     if any(key.endswith(".comfy_quant") for key in keys):
         markers.append(".comfy_quant tensors")
-    if any(key.endswith((".weight_scale", ".scale_weight")) for key in keys):
+    if any(key.endswith((".weight_scale", ".scale_weight", ".weight_s_rel")) for key in keys):
         markers.append("quantization scale tensors")
     return markers
 
@@ -694,7 +778,8 @@ known or uncertain exceptions stay on their safer FP8 or tensor-wise INT8 route.
 
 ### Runtime support
 
-- Current ComfyUI natively loads FP8, tensor/row INT8 (including ConvRot), MXFP8, and NVFP4 metadata layouts.
+- Current ComfyUI natively loads FP8, tensor/row INT8 (including ConvRot), W6A8, W4A4, MXFP8, and NVFP4 metadata layouts.
+- **W6A8** stores 6-bit weights and computes with INT8 activations: 25% smaller than INT8, with a larger rounding error. Layers whose width does not divide by 256 become INT8 ConvRot with group 64, or stay unquantized. **W4A4** uses 4 bits for weights and activations: half the size of INT8 and by far the largest error, so compare its images before you use it. Both need a ComfyUI that installs comfy-kitchen 0.2.45 or newer; an older one refuses the file.
 - INT8 blockwise remains a QuantOps-only experimental layout. It is not the general default.
 - Native tensor/row INT8 targets Turing-class GPUs and newer. FP8 acceleration is strongest on Ada/RTX 40 series and newer.
 - MXFP8 and NVFP4 are Blackwell-only expert routes. Keep `comfy-kitchen` current when creating them.
@@ -703,7 +788,8 @@ known or uncertain exceptions stay on their safer FP8 or tensor-wise INT8 route.
 
 ### Model decisions
 
-- ConvRot defaults: FLUX.2, FLUX Klein, Gemma 4, Ideogram 4, Krea 2, LTX 2/2.3, Qwen VLM/Qwen3.5+, T5-XXL, WAN, Radiance, distilled/Chroma, and NeRF presets.
+- ConvRot defaults: FLUX.2, FLUX Klein, Gemma 4, Ideogram 4, Krea 2, LTX 2/2.3, MiniMax H3, MOSS-Image, Qwen VLM/Qwen3.5+, T5-XXL, WAN, Radiance, distilled/Chroma, and NeRF presets.
+- MiniMax H3: files whose AdaLN layers are folded to rank 8 are recognized, and those layers stay unquantized.
 - Krea 2: ConvRot replaces the degraded blockwise route. Sensitive input/time/final/fusion layers remain high precision, and the GUI no longer generates a layer config that silently disables ConvRot.
 - Qwen Image / Edit: learned FP8 tensor scaling with full-precision matmul remains the quality-first exception. Do not use Simple for the best result.
 - Boogu-Image: native INT8 tensor-wise is used because important widths are not compatible with fixed ConvRot/block groups; norm and embedding layers remain high precision.
@@ -717,6 +803,8 @@ known or uncertain exceptions stay on their safer FP8 or tensor-wise INT8 route.
 
 - Fixed ConvRot group 256 is the stable default. Dynamic groups are still available for experiments, but can change the layout layer by layer.
 - Keep Save Quantization Metadata and Low memory mode enabled.
+- Layers left out by a model filter or by Exclude Layers keep the data type of the source file, and Exclude Layers wins over Custom Layers.
+- Out of VRAM: lower the VRAM Chunk Budget first, then turn on CPU Fallback (learned FP8 / INT8 only).
 - Full SVD is labeled as an OOM risk, not a guaranteed quality upgrade. Use it only for targeted experiments.
 - For an unlisted architecture, use Dry Run / Create Template before quantizing and protect sensitive 2D layers explicitly.
 - Re-quantizing an already quantized checkpoint is blocked by default because it compounds error; the expert override is available when intentional.
@@ -835,6 +923,8 @@ CONVROT_DEFAULT_MODEL_PRESETS = {
     "ltx2",
     "ltx2_3",
     "ltxv2",
+    "minimaxh3",
+    "moss_image",
     "nerf_large",
     "nerf_small",
     "qwen35",
@@ -1201,6 +1291,23 @@ PRESET_OVERRIDES = {
         "max_k": 64,
         "full_matrix": False,
         "full_precision_matrix_mult": False,
+    },
+    **{
+        preset_name: {
+            "quant_format": quant_format,
+            "comfy_quant": True,
+            "scaling_mode": "tensor",
+            "block_size": None,
+            "layer_config_path": "",
+            "layer_config_fullmatch": False,
+            "simple": True,
+            "skip_inefficient_layers": False,
+            "num_iter": 2000,
+            "calib_samples": 1024,
+            "full_matrix": False,
+            "full_precision_matrix_mult": False,
+        }
+        for preset_name, quant_format in ((PRESET_W6A8, QUANT_FORMAT_W6A8), (PRESET_W4A4, QUANT_FORMAT_W4A4))
     },
     PRESET_INT8_CONVROT_HQ: {
         **MANUAL_QUANT_DEFAULTS,
@@ -1837,6 +1944,11 @@ class ModelQuantizer:
             cmd.append("--nvfp4")
         elif quant_format == QUANT_FORMAT_MXFP8:
             cmd.append("--mxfp8")
+        elif quant_format == QUANT_FORMAT_W6A8:
+            cmd.append("--w6a8")
+        elif quant_format == QUANT_FORMAT_W4A4:
+            cmd.append("--int4")
+        has_convrot_controls = quant_format not in BUILT_IN_CONVROT_FORMATS
 
         if params.get("simple"):
             cmd.append("--simple")
@@ -1846,12 +1958,13 @@ class ModelQuantizer:
             cmd.append("--full_precision_matrix_mult")
         if params.get("include_input_scale"):
             cmd.append("--input_scale")
-        if params.get("convrot"):
-            cmd.append("--convrot")
-        if params.get("dynamic_convrot"):
-            cmd.append("--dynamic-convrot")
-        if (params.get("convrot") or params.get("dynamic_convrot")) and params.get("convrot_group_size") is not None:
-            cmd += ["--convrot-group-size", str(params.get("convrot_group_size"))]
+        if has_convrot_controls:
+            if params.get("convrot"):
+                cmd.append("--convrot")
+            if params.get("dynamic_convrot"):
+                cmd.append("--dynamic-convrot")
+            if (params.get("convrot") or params.get("dynamic_convrot")) and params.get("convrot_group_size") is not None:
+                cmd += ["--convrot-group-size", str(params.get("convrot_group_size"))]
 
         if params.get("scaling_mode"):
             cmd += ["--scaling_mode", str(params.get("scaling_mode"))]
@@ -1874,7 +1987,10 @@ class ModelQuantizer:
             cmd.append("--custom-heur")
         if params.get("custom_full_precision_mm"):
             cmd.append("--custom-full-precision-mm")
-        if params.get("custom_convrot"):
+        custom_has_convrot_controls = (
+            QUANT_TYPE_TO_FORMAT.get(params.get("custom_type")) not in BUILT_IN_CONVROT_FORMATS
+        )
+        if params.get("custom_convrot") and custom_has_convrot_controls:
             cmd.append("--custom-convrot")
             if params.get("custom_convrot_group_size") is not None:
                 cmd += ["--custom-convrot-group-size", str(params.get("custom_convrot_group_size"))]
@@ -1960,6 +2076,12 @@ class ModelQuantizer:
             cmd.append("--verbose-pinned")
         if params.get("low_memory"):
             cmd.append("--low-memory")
+        if params.get("chunk_budget") is not None:
+            cmd += ["--chunk-budget", str(params.get("chunk_budget"))]
+        if params.get("oom_cpu_fallback"):
+            cmd.append("--oom-cpu-fallback")
+            if params.get("oom_fallback_simple"):
+                cmd.append("--oom-fallback-simple")
 
         for name, enabled in params.get("model_filters", {}).items():
             if enabled and name != "ltx2_5":
@@ -1973,7 +2095,7 @@ class ModelQuantizer:
 
         model_preset = _model_preset_value(str(params.get(MODEL_PRESET_FIELD) or MODEL_PRESET_NONE))
         layer_config_path = params.get("layer_config_path")
-        uses_primary_convrot = (
+        uses_primary_convrot = params.get("quant_format") in BUILT_IN_CONVROT_FORMATS or (
             params.get("quant_format") == QUANT_FORMAT_INT8
             and params.get("scaling_mode") == "row"
             and bool(params.get("convrot") or params.get("dynamic_convrot"))
@@ -2000,7 +2122,7 @@ class ModelQuantizer:
         if model_preset == "ltx2_3" and uses_primary_convrot:
             if layer_config_path:
                 log.warning(
-                    "Ignoring Layer Config JSON for LTX 2.3 INT8 ConvRot so all eligible layers inherit ConvRot."
+                    "Ignoring Layer Config JSON for LTX 2.3 ConvRot so all eligible layers inherit ConvRot."
                 )
             params["layer_config_path"] = ""
             params["layer_config_fullmatch"] = False
@@ -2034,13 +2156,21 @@ class ModelQuantizer:
             if not policy_path or not os.path.isfile(str(policy_path)):
                 return f"FLUX.2 Klein policy file was not found: {policy_path}"
             return None
-        if params.get("convrot") or params.get("dynamic_convrot"):
+        if params.get("chunk_budget") is not None and int(params["chunk_budget"]) < 0:
+            return "VRAM Chunk Budget must be 0 or more (0 processes whole layers at once)."
+        if params.get("quant_format") not in BUILT_IN_CONVROT_FORMATS and (
+            params.get("convrot") or params.get("dynamic_convrot")
+        ):
             group_size = params.get("convrot_group_size")
             if not _is_power_of_four(group_size):
                 return "ConvRot Group Size must be a power of 4 (for example 4, 16, 64, 256, or 1024)."
             if params.get("dynamic_convrot") and int(group_size) < 256:
                 return "Dynamic ConvRot Group Size must be at least 256."
-        if params.get("custom_convrot") and not _is_power_of_four(params.get("custom_convrot_group_size")):
+        if (
+            params.get("custom_convrot")
+            and QUANT_TYPE_TO_FORMAT.get(params.get("custom_type")) not in BUILT_IN_CONVROT_FORMATS
+            and not _is_power_of_four(params.get("custom_convrot_group_size"))
+        ):
             return "Custom ConvRot Group Size must be a power of 4 (for example 4, 16, 64, 256, or 1024)."
         model_preset = _model_preset_value(str(params.get(MODEL_PRESET_FIELD) or MODEL_PRESET_NONE))
         layer_config_path = params.get("layer_config_path")
@@ -2123,6 +2253,12 @@ class ModelQuantizer:
         elif quant_format == QUANT_FORMAT_MXFP8 and (params.get("custom_type") or params.get("fallback_type")):
             format_str = "fp8"
             scaling_str = f"_{scaling_mode}"
+        elif quant_format == QUANT_FORMAT_W6A8:
+            format_str = "w6a8"
+            scaling_str = "_convrot"
+        elif quant_format == QUANT_FORMAT_W4A4:
+            format_str = "w4a4"
+            scaling_str = "_convrot"
         elif quant_format == QUANT_FORMAT_NVFP4:
             format_str = "nvfp4"
             scaling_str = ""
@@ -2412,7 +2548,7 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
 
     gr.Markdown("# Model Quantizer")
     gr.Markdown(
-        "Quantize safetensors checkpoints with **convert_to_quant**. Supports FP8, INT8, NVFP4, MXFP8, "
+        "Quantize safetensors checkpoints with **convert_to_quant**. Supports FP8, INT8, W6A8, W4A4, NVFP4, MXFP8, "
         "metadata conversions, calibration, and batch processing."
     )
 
@@ -2521,7 +2657,7 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
                 with gr.Row():
                     quant_format = gr.Dropdown(
                         label="Primary Format",
-                        choices=[QUANT_FORMAT_FP8, QUANT_FORMAT_INT8, QUANT_FORMAT_NVFP4, QUANT_FORMAT_MXFP8],
+                        choices=QUANT_FORMAT_CHOICES,
                         value=initial_quant_format,
                     )
                     comfy_quant = gr.Checkbox(
@@ -2556,7 +2692,7 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
                     convrot = gr.Checkbox(
                         label="ConvRot (INT8 Rowwise)",
                         value=config.get("model_quantizer.convrot", True),
-                        info="Applies Hadamard rotation before native INT8 row-wise quantization. Fixed group 256 is the recommended default; ignored outside INT8 + row scaling.",
+                        info="Applies Hadamard rotation before native INT8 row-wise quantization. Fixed group 256 is the recommended default; ignored outside INT8 + row scaling. W6A8 and W4A4 always use ConvRot.",
                     )
                     convrot_group_size = gr.Number(
                         label="ConvRot Group Size",
@@ -2611,7 +2747,7 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
                 with gr.Row():
                     custom_type = gr.Dropdown(
                         label="Custom Type",
-                        choices=[None, "fp8", "int8", "mxfp8", "nvfp4"],
+                        choices=[None, "fp8", "int8", "w6a8", "int4", "mxfp8", "nvfp4"],
                         value=initial_custom_type,
                         allow_custom_value=False,
                     )
@@ -2663,7 +2799,7 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
                 with gr.Row():
                     fallback_type = gr.Dropdown(
                         label="Fallback Type",
-                        choices=[None, "fp8", "int8", "mxfp8", "nvfp4"],
+                        choices=[None, "fp8", "int8", "w6a8", "int4", "mxfp8", "nvfp4"],
                         value=initial_fallback_type,
                     )
                     fallback_block_size = gr.Number(
@@ -2954,6 +3090,23 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
                         value=config.get("model_quantizer.low_memory", True),
                     )
                 with gr.Row():
+                    chunk_budget = gr.Number(
+                        label="VRAM Chunk Budget (weights)",
+                        value=config.get("model_quantizer.chunk_budget", DEFAULT_CHUNK_BUDGET),
+                        step=1,
+                        info=CHUNK_BUDGET_INFO,
+                    )
+                    oom_cpu_fallback = gr.Checkbox(
+                        label="CPU Fallback When Out of VRAM",
+                        value=config.get("model_quantizer.oom_cpu_fallback", False),
+                        info=OOM_FALLBACK_INFO,
+                    )
+                    oom_fallback_simple = gr.Checkbox(
+                        label="CPU Fallback: Simple Rounding",
+                        value=config.get("model_quantizer.oom_fallback_simple", False),
+                        info=OOM_FALLBACK_SIMPLE_INFO,
+                    )
+                with gr.Row():
                     output_dtype = gr.Dropdown(
                         label="Unquantized Weight Dtype",
                         choices=["bfloat16", "float16"],
@@ -3120,6 +3273,9 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
         verbose_value,
         verbose_pinned_value,
         low_memory_value,
+        chunk_budget_value,
+        oom_cpu_fallback_value,
+        oom_fallback_simple_value,
         allow_requantize_value,
         output_mode_value,
         save_quant_metadata_value,
@@ -3228,6 +3384,9 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
             "verbose": verbose_value,
             "verbose_pinned": bool(verbose_pinned_value),
             "low_memory": bool(low_memory_value),
+            "chunk_budget": _to_int(chunk_budget_value, None),
+            "oom_cpu_fallback": bool(oom_cpu_fallback_value),
+            "oom_fallback_simple": bool(oom_fallback_simple_value),
             "allow_requantize": bool(allow_requantize_value),
             "output_mode": output_mode_value or OUTPUT_MODE_COMPACT,
             "save_quant_metadata": bool(save_quant_metadata_value),
@@ -3772,6 +3931,9 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
         verbose,
         verbose_pinned,
         low_memory,
+        chunk_budget,
+        oom_cpu_fallback,
+        oom_fallback_simple,
         allow_requantize,
         output_mode,
         save_quant_metadata,
@@ -3954,6 +4116,9 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
         "verbose",
         "verbose_pinned",
         "low_memory",
+        "chunk_budget",
+        "oom_cpu_fallback",
+        "oom_fallback_simple",
         "allow_requantize",
         "output_mode",
         "save_quant_metadata",
@@ -4043,6 +4208,9 @@ def model_quantizer_tab(headless: bool, config: GUIConfig) -> None:
         verbose,
         verbose_pinned,
         low_memory,
+        chunk_budget,
+        oom_cpu_fallback,
+        oom_fallback_simple,
         allow_requantize,
         output_mode,
         save_quant_metadata,

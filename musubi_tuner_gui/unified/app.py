@@ -69,6 +69,18 @@ def _tools_tab(headless: bool, config_manager) -> None:
             lora_convert_tab(headless=headless, config=None)
 
 
+def quiet_hidden_progress(demo: gr.Blocks, sink) -> None:
+    """Events that show no progress report it to ``sink`` instead of to all their outputs.
+
+    Gradio sends a loading status to every component that was ever a progress target, on every event of the whole
+    page, and searches the component tree for each one. The Model Merger's page-load event alone put 14 components
+    on that list, and one Expand all in Version History 59: every later click on the page paid for them.
+    """
+    for fn in demo.fns.values():
+        if fn.show_progress == "hidden" and not fn.show_progress_on:
+            fn.show_progress_on = [sink]
+
+
 def build_app(headless: bool = False, config_manager=None) -> gr.Blocks:
     install_quiet_toasts()
     install_runner()
@@ -81,12 +93,14 @@ def build_app(headless: bool = False, config_manager=None) -> gr.Blocks:
     demo = gr.Blocks(title="SECourses Musubi Trainer")
     workspaces: dict[str, Workspace] = {}
     with demo:
+        # the first component of the page: Gradio searches it on every event (see quiet_hidden_progress)
+        progress_sink = gr.HTML("", elem_classes=["ws-sink"])
         gr.HTML(_hero())
         with gr.Tabs(elem_id="main_tabs", elem_classes=["main-tabs"], selected=P.load_ui_state().get("last_category") or IMAGE) as main_tabs:
             tabs = {}
             for category in (IMAGE, VIDEO, AUDIO):
                 with gr.Tab(CATEGORY_TITLES[category], id=category, elem_classes=["group-tab"]) as tab:
-                    workspace = Workspace(category, headless=headless)
+                    workspace = Workspace(category, headless=headless, progress_sink=progress_sink)
                     if workspace.entries:
                         workspace.build()
                         workspaces[category] = workspace
@@ -102,7 +116,6 @@ def build_app(headless: bool = False, config_manager=None) -> gr.Blocks:
                 version_history_tab(headless=headless, config=None)
 
         # ------------------------------------------------------------ remember the open tab
-        progress_sink = gr.HTML("", elem_classes=["ws-sink"])
         all_tabs = [*tabs.items(), ("tools", tools_tab), ("version_history", history_tab)]
 
         def remember_tab(tab_id: str):
@@ -146,6 +159,7 @@ def build_app(headless: bool = False, config_manager=None) -> gr.Blocks:
         # No unload hook: Gradio can report an unload for a page that is still open (a reconnect after
         # sleep), and a forgotten session mirror would then skip updates that browser still needs. Each
         # workspace keeps at most MAX_SESSIONS mirrors and drops the least recently used.
+    quiet_hidden_progress(demo, progress_sink)
     log.info(f"Unified UI built in {time.time() - started:.1f} s ({sum(len(ws.fields) for ws in workspaces.values())} shared settings)")
     return demo
 

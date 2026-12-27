@@ -661,6 +661,11 @@ def _normalize_modern_parameters(
     # only for a run: a saved preset keeps the adapter in its own field (folded there, a later switch to Raw would keep it)
     takes_adapter = spec.is_krea or spec.is_ideogram46
     adapter = strip_path_text(param_dict.get("training_adapter_path")) if takes_adapter and validate_paths else ""
+    if spec.is_krea and validate_paths and not adapter and not base_weights and not full_finetune and str(param_dict.get("dit_variant") or "raw") == "turbo":
+        log.warning(
+            "Krea 2 Turbo trains WITHOUT its training adapter: the LoRA learns on the distilled model itself, which usually "
+            "costs quality. Set the Training Adapter Path to use the adapter."
+        )
     if adapter and not full_finetune:
         # the de-distillation training adapter: merged for training (the last base weights, strength 1), left out of the
         # training samples (base_weights_sample_multiplier 0), as ai-toolkit samples Krea 2 Turbo / Ideogram 4.6 and
@@ -2399,7 +2404,7 @@ def modern_image_lora_tab(spec_key: str, headless: bool = False, config: GUIConf
             block_swap_optimizer_patch_params = gr.Checkbox(
                 label="Patch Optimizer for Block Swap",
                 value=bool(config.get("block_swap_optimizer_patch_params", False)),
-                info="Full fine-tuning only. Use with block swap and Adafactor, AdamW, Automagic, or non-fused Automagic3 / Automagic4 / AutomagicEXPERIMENT. Automagic handles this automatically when needed. Do not combine with fused backward.",
+                info="Full fine-tuning only. Use with block swap and Adafactor, AdamW, Automagic, or non-fused Automagic3 / Automagic4 / Automagic5 / AutomagicEXPERIMENT. Automagic handles this automatically when needed. Do not combine with fused backward.",
             )
             dit_variant = gr.Dropdown(
                 label="Krea 2 DiT Variant",

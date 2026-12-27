@@ -8,7 +8,7 @@
   trainer's own generator, for its frame / fps / bucket rules) is the one the trainer uses. On top:
   - a folder with both images and videos also trains its images (Wan, LTX 2.3 video mode, Kandinsky 6):
     the classic Wan generator does this itself, the LTX and Kandinsky 6 generators keep only the
-    videos (LTX cannot know the mode; AV mode must stay video-only). MiniMax H3 trains on videos only.
+    videos (LTX cannot know the mode; AV mode must stay video-only). MiniMax H3's own generator writes both.
   - LTX 2.3 audio mode gets ``audio_directory`` datasets (the classic LTX generator only knows image
     and video folders), and videos with an audio track are used too: their audio is extracted to WAV
     in the cache folder (sub-folders elsewhere would make the video generators skip the folder).
@@ -457,7 +457,8 @@ def _kandinsky6_dataset(values: dict) -> tuple[str, list[str]]:
 
     path, messages = create_dataset_config(get_spec("kandinsky6"), values)
     messages = [line for line in messages if "images in the same folder are ignored" not in line]
-    messages += _rewrite_dataset_toml(path, add_images_of_mixed_folders)
+    if str(values.get("task") or "") != "s2v":  # speech to video trains on videos only
+        messages += _rewrite_dataset_toml(path, add_images_of_mixed_folders)
     return path, messages
 
 
@@ -499,10 +500,10 @@ def dataset_profile(backend: str, values: dict) -> str:
     if backend == "ltx2":
         mode = str(values.get("ltx2_mode") or "video").strip().lower()
         return {"audio": "audio", "av": "av"}.get(mode, "video")
-    if backend in ("wan", "kandinsky6"):
-        return "video"
-    if backend == "minimax_h3":
+    if backend == "kandinsky6" and str(values.get("task") or "") == "s2v":
         return "video_only"
+    if backend in ("wan", "kandinsky6", "minimax_h3"):
+        return "video"
     return "image"
 
 

@@ -16,6 +16,10 @@ the bounds of the setting.
 
 from __future__ import annotations
 
+import functools
+import json
+import os
+
 KEY = "gradient_checkpointing_skip_blocks"
 LABEL = "Skip Checkpointing on Last N Blocks"
 # the model-card tip (unified hints.py, kohya_backend.KOHYA_HINTS); each model's range is in the field's help text
@@ -48,6 +52,7 @@ BLOCK_COUNTS: dict[str, int | dict[str, int]] = {
     "wan": {"1.3B": 30, "14B": 40},  # wan/modules/model.py: 30 (1.3B) / 40 (14B, A14B) blocks (gc-video)
     "ltx2": 48,  # ltx_2 transformer: 48 transformer blocks (gc-video)
     "minimax_h3": 50,  # minimax_h3/model.py: 50 DiT blocks; the token refiner is never checkpointed (gc-video)
+    "minimax_h3_image": 50,  # the MiniMax H3 DiT without its audio stream
     "kohya:flux1_dev": 57,  # sd-scripts flux_models.Flux: 19 double + 38 single blocks (gc-kohya)
     "kohya:sdxl": 18,  # sd-scripts SdxlUNet2DConditionModel: input blocks 1-8, middle block, output blocks 0-8 (gc-kohya)
 }
@@ -60,10 +65,57 @@ VARIANT_NAMES = {
 MODEL_NAMES = {
     "qwen_image": "Qwen Image", "qwen_image_21": "Qwen-Image 2.1", "zimage": "Z-Image", "krea2": "Krea 2", "ideogram4": "Ideogram 4", "ideogram46": "Ideogram 4.6",
     "ernie_image": "ERNIE-Image", "mage_flow": "Mage-Flow", "flux3_klein": "FLUX.3 Klein", "moss_image": "MOSS-Image",
-    "fibo2": "FIBO 2.0", "hidream_o1": "HiDream-O1", "kandinsky6": "Kandinsky 6", "ltx2": "LTX", "minimax_h3": "MiniMax H3",
+    "fibo2": "FIBO 2.0", "hidream_o1": "HiDream-O1", "kandinsky6": "Kandinsky 6", "ltx2": "LTX", "minimax_h3": "MiniMax H3", "minimax_h3_image": "MiniMax H3 Image",
     "kohya:flux1_dev": "FLUX.1", "kohya:sdxl": "SDXL",
 }
 TRUE_TEXT = frozenset({"1", "true", "yes", "on"})
+
+
+@functools.lru_cache(maxsize=32)
+def _header_block_count(path: str, _size: int, _mtime: float) -> int | None:
+    try:
+        with open(path, "rb") as handle:
+            length = int.from_bytes(handle.read(8), "little")
+            if not 0 < length < 100_000_000:
+                return None
+            keys = json.loads(handle.read(length))
+    except (OSError, ValueError):
+        return None
+    indices = set()
+    for key in keys:
+        parts = key.removeprefix("model.diffusion_model.").removeprefix("net.").split(".")
+        if parts[0] == "blocks" and len(parts) > 1 and parts[1].isdigit():
+            indices.add(int(parts[1]))
+    return max(indices) + 1 if indices else None
+
+
+def anima_checkpoint_blocks(dit) -> int | None:
+    """The DiT block count in an Anima checkpoint's safetensors header (28; Anima-2.9B and its fine-tunes 40), as the
+    trainer reads it (``anima_utils.checkpoint_num_blocks``); None when the file cannot be read."""
+    path = str(dit or "").strip()
+    try:
+        stat = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return _header_block_count(path, stat.st_size, stat.st_mtime)
+
+
+def anima_block_count(values: dict | None) -> int | None:
+    """Blocks of the Anima DiT the values train: the checkpoint's own count, else the Model Variant's, else what the
+    released files' names tell; None: unknown."""
+    values = values or {}
+    dit = str(values.get("dit") or "").strip()
+    found = anima_checkpoint_blocks(dit) if dit else None
+    if found:
+        return found
+    counts = BLOCK_COUNTS["anima"]
+    variant = str(values.get("model_variant") or "auto").strip().upper()
+    if variant in counts:
+        return counts[variant]
+    name = os.path.basename(dit.replace("\\", "/")).lower()
+    if "2.9b" in name:
+        return counts["2.9B"]
+    return counts["2B"] if name.startswith("anima-") else None
 
 
 def _variant(backend: str, values: dict | None) -> str | None:
@@ -85,7 +137,10 @@ def _variant(backend: str, values: dict | None) -> str | None:
             return variant
         dit = str(values.get("dit") or "").strip().lower()
         return ("lite" if "lite" in dit else "pro") if dit else None
-    return None  # Anima: the checkpoint decides (the trainer checks the exact count)
+    if backend == "anima":
+        count = anima_block_count(values)
+        return next((name for name, blocks in BLOCK_COUNTS["anima"].items() if blocks == count), None)
+    return None
 
 
 def block_count(backend: str, values: dict | None = None) -> int | None:
@@ -96,6 +151,8 @@ def block_count(backend: str, values: dict | None = None) -> int | None:
     if isinstance(counts, int):
         return counts
     variant = _variant(backend, values)
+    if variant is None and backend == "anima":  # a checkpoint grown to another size
+        return anima_block_count(values) or max(counts.values())
     return counts[variant] if variant in counts else max(counts.values())
 
 

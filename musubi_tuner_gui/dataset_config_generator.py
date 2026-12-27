@@ -526,6 +526,16 @@ def round_frames_to_minimax_h3(frames: int) -> int:
     return ((frames - 5) // 17) * 17 + 5
 
 
+def round_sample_frames_to_minimax_h3(frames: int) -> int:
+    """A MiniMax H3 sample's frame count: 1 stays a single image, anything else goes down to 17*n + 5."""
+    try:
+        if int(frames) == 1:
+            return 1
+    except (TypeError, ValueError):
+        pass
+    return round_frames_to_minimax_h3(frames)
+
+
 MINIMAX_H3_RELEASED_MIN_FRAMES = 124
 MINIMAX_H3_RELEASED_MAX_FRAMES = 345
 
@@ -545,16 +555,23 @@ def generate_minimax_h3_dataset_config_from_folders(
     frame_sample: int = 1,
     max_frames: int = MINIMAX_H3_RELEASED_MAX_FRAMES,
     allow_experimental_duration: bool = False,
+    task: str = "t2va",
+    use_control_images: bool = False,
+    control_directory_name: str = "control_images",
+    control_image_indices: Tuple[int, ...] = (0,),
+    control_target_index: int = 24,
 ) -> Tuple[Dict, List[str]]:
     """
-    Generate a MiniMax H3 dataset configuration from folder structure (videos only).
+    Generate a MiniMax H3 dataset configuration from folder structure: clips, images, or both.
 
     Differences from the LTX-2/WAN generators:
-    - target_frames are rounded DOWN to the nearest 17*n + 5 (H3 packing rule)
+    - target_frames are rounded DOWN to the nearest 17*n + 5 (H3 packing rule); images train as one frame
+      (the --one_frame mode of the H3 scripts) and need no frame count
     - batch_size is always 1 (hard requirement of the architecture)
     - no source_fps / target_fps: H3 always normalizes videos to 24 fps from timestamps
-    - image-only folders are skipped (H3 trains on video targets)
     - resolution must be a multiple of 32 in both dimensions
+    - with use_control_images, `<folder>/<control_directory_name>` holds the images' control images: for fl2va they
+      are timed conditions (fp_1f_clean_indices / fp_1f_target_index), for ref2va untimed references
 
     Returns:
         Tuple of (config_dict, messages_list)
@@ -594,56 +611,78 @@ def generate_minimax_h3_dataset_config_from_folders(
     }
 
     normalized_frames = round_frames_to_minimax_h3(num_frames)
+    frame_messages = []
     if normalized_frames != num_frames:
-        messages.append(
+        frame_messages.append(
             f"[INFO] Target frames adjusted from {num_frames} to {normalized_frames} (MiniMax H3 requires 17*n+5: 5, 22, 39, ..., 124, 141, ...)"
         )
     if normalized_frames < MINIMAX_H3_RELEASED_MIN_FRAMES:
         if allow_experimental_duration:
-            messages.append(
+            frame_messages.append(
                 f"[INFO] Target frames {normalized_frames} is below the released minimum {MINIMAX_H3_RELEASED_MIN_FRAMES} "
                 f"(5 s at 24 fps); latent caching will run with --allow_experimental_duration."
             )
         else:
-            messages.append(
+            frame_messages.append(
                 f"[WARNING] Target frames {normalized_frames} is below the released minimum {MINIMAX_H3_RELEASED_MIN_FRAMES} "
                 f"(5 s at 24 fps). Enable 'Allow Experimental Duration' or caching will fail."
             )
     if normalized_frames > MINIMAX_H3_RELEASED_MAX_FRAMES:
-        messages.append(
+        frame_messages.append(
             f"[WARNING] Target frames {normalized_frames} exceeds the released maximum {MINIMAX_H3_RELEASED_MAX_FRAMES} (15 s at 24 fps)."
         )
 
     for subdir in subdirs:
         subdir_path = os.path.join(parent_folder, subdir)
 
-        inner = ignored_inner_folders(subdir_path, cache_directory_name)
+        control_dir = os.path.join(subdir_path, control_directory_name) if use_control_images and control_directory_name else ""
+        inner = ignored_inner_folders(subdir_path, cache_directory_name, control_directory_name if control_dir else "")
 
         image_files, video_files = get_media_files(subdir_path)
-
-        if not video_files:
-            if image_files:
-                messages.append(
-                    f"[WARNING] Skipping '{subdir}': Only images found - MiniMax H3 trains on video targets "
-                    f"(frame counts 17*n+5); single images cannot satisfy the packing rule yet."
-                )
-            else:
-                messages.append(_no_media_message(subdir, inner, "video files"))
+        if not image_files and not video_files:
+            messages.append(_no_media_message(subdir, inner, "image or video files"))
             continue
         if inner:
             messages.append(_inner_folders_note(subdir, inner))
+
+        has_controls = bool(control_dir) and os.path.isdir(control_dir) and bool(get_image_files(control_dir))
+        if image_files and not has_controls:
+            if task == "fl2va":
+                raise ValueError(
+                    f"Folder '{subdir}' holds {len(image_files)} images without control images, and the FL2VA task trains an image "
+                    f"only together with its control image(s). Choose the T2VA task to train plain images, or turn on "
+                    f"'Use Control Images' and put them into '{subdir}/{control_directory_name}'."
+                )
+            if task == "ref2va":
+                raise ValueError(
+                    f"Folder '{subdir}' holds {len(image_files)} images without reference images. For the Ref2VA task turn on "
+                    f"'Use Control Images' and put each image's reference(s) into '{subdir}/{control_directory_name}'."
+                )
+            if use_control_images:
+                raise ValueError(f"'Use Control Images' is on, but '{subdir}/{control_directory_name}' holds no images.")
+        if image_files and has_controls and task == "t2va":
+            raise ValueError(
+                "Control images need the FL2VA task (timed control frames) or the Ref2VA task (reference images); "
+                "T2VA trains images from their caption only."
+            )
+        if video_files and task == "ref2va":
+            raise ValueError(
+                f"Folder '{subdir}' holds videos: Ref2VA clips need a video_jsonl_file dataset with ordered references. "
+                "Switch Dataset Configuration Mode to 'Use TOML File', or keep only images with reference images here."
+            )
 
         repeat_count, clean_name, repeat_notice = parse_repeat_count(subdir)
         if repeat_notice:
             messages.append(repeat_notice)
 
+        media_files = image_files + video_files
         if create_missing_captions:
             caption_content = ""
             if caption_strategy == "folder_name":
                 caption_content = clean_name
 
             created = create_caption_files(
-                video_files,
+                media_files,
                 caption_extension,
                 caption_content
             )
@@ -651,45 +690,95 @@ def generate_minimax_h3_dataset_config_from_folders(
             if created > 0:
                 messages.append(f"[OK] Created {created} caption files for '{subdir}' with content: '{caption_content}'")
 
-        missing_captions = []
-        for media_file in video_files:
-            caption_file = os.path.splitext(media_file)[0] + caption_extension
-            if not os.path.exists(caption_file):
-                missing_captions.append(os.path.basename(media_file))
-
+        missing_captions = [
+            os.path.basename(media_file) for media_file in media_files
+            if not os.path.exists(os.path.splitext(media_file)[0] + caption_extension)
+        ]
         if missing_captions:
-            messages.append(f"[WARNING] '{subdir}': {len(missing_captions)} videos missing caption files")
+            messages.append(f"[WARNING] '{subdir}': {len(missing_captions)} files missing caption files")
 
-        dataset_entry = {
-            "video_directory": validate_path_for_toml(subdir_path),
-            "num_repeats": repeat_count,
-            "target_frames": [normalized_frames],
-            "frame_extraction": frame_extraction,
-        }
-        if frame_extraction == "slide":
-            dataset_entry["frame_stride"] = frame_stride
-        if frame_extraction == "uniform":
-            dataset_entry["frame_sample"] = frame_sample
-        dataset_entry["max_frames"] = max_frames
-
+        cache_path = ""
         if cache_directory_name:
-            if os.path.isabs(cache_directory_name):
-                cache_path = os.path.join(cache_directory_name, subdir)
-                dataset_entry["cache_directory"] = validate_path_for_toml(cache_path)
-            else:
-                cache_path = os.path.join(subdir_path, cache_directory_name)
-                dataset_entry["cache_directory"] = validate_path_for_toml(cache_path)
+            base = os.path.join(cache_directory_name, subdir) if os.path.isabs(cache_directory_name) else os.path.join(subdir_path, cache_directory_name)
+            cache_path = base
 
-        config["datasets"].append(dataset_entry)
+        if video_files:
+            dataset_entry = {
+                "video_directory": validate_path_for_toml(subdir_path),
+                "num_repeats": repeat_count,
+                "target_frames": [normalized_frames],
+                "frame_extraction": frame_extraction,
+            }
+            if frame_extraction == "slide":
+                dataset_entry["frame_stride"] = frame_stride
+            if frame_extraction == "uniform":
+                dataset_entry["frame_sample"] = frame_sample
+            dataset_entry["max_frames"] = max_frames
+            if cache_path:
+                dataset_entry["cache_directory"] = validate_path_for_toml(cache_path)
+            config["datasets"].append(dataset_entry)
+            messages.append(f"[OK] Added {subdir} ({len(video_files)} videos) as video dataset with num_repeats={repeat_count}")
 
-        messages.append(f"[OK] Added {subdir} ({len(video_files)} videos) as video dataset with num_repeats={repeat_count}")
+        if image_files:
+            # the images train as single frames; training loads every cache file of a folder, so the images of a
+            # mixed folder get their own cache folder
+            image_entry = {"image_directory": validate_path_for_toml(subdir_path), "num_repeats": repeat_count}
+            if cache_path:
+                image_entry["cache_directory"] = validate_path_for_toml(cache_path + "_images" if video_files else cache_path)
+            if has_controls:
+                image_entry["control_directory"] = validate_path_for_toml(control_dir)
+                if task == "fl2va":
+                    image_entry["fp_1f_clean_indices"] = [int(index) for index in control_image_indices]
+                    image_entry["fp_1f_target_index"] = int(control_target_index)
+            config["datasets"].append(image_entry)
+            messages.append(
+                f"[OK] Added {subdir} ({len(image_files)} images{' with control images' if has_controls else ''}) as image dataset "
+                f"(one frame each, no sound) with num_repeats={repeat_count}"
+            )
 
     if not config["datasets"]:
         raise ValueError(_no_valid_datasets_message(parent_folder, messages))
 
+    if any("video_directory" in entry for entry in config["datasets"]):
+        messages.extend(frame_messages)
     messages.append(f"[OK] Generated configuration for {len(config['datasets'])} datasets")
 
     return config, messages
+
+
+def minimax_h3_dataset_kinds(toml_path: str) -> set:
+    """{"image"}, {"video"} or both: what a MiniMax H3 dataset TOML trains (empty when it cannot be read)."""
+    try:
+        with open(toml_path, "r", encoding="utf-8-sig") as handle:
+            data = toml.load(handle)
+    except (OSError, ValueError, TypeError):
+        return set()
+    kinds = set()
+    for entry in data.get("datasets") or []:
+        if isinstance(entry, dict):
+            if entry.get("image_directory") or entry.get("image_jsonl_file"):
+                kinds.add("image")
+            if entry.get("video_directory") or entry.get("video_jsonl_file"):
+                kinds.add("video")
+    return kinds
+
+
+def minimax_h3_dataset_controls(toml_path: str) -> str:
+    """How a dataset TOML's images are conditioned: "timed" (control images with fp_1f_clean_indices), "reference"
+    (control images without them), "plain" (some images have neither) or "" (no image directories)."""
+    try:
+        with open(toml_path, "r", encoding="utf-8-sig") as handle:
+            data = toml.load(handle)
+    except (OSError, ValueError, TypeError):
+        return ""
+    found = set()
+    for entry in data.get("datasets") or []:
+        if isinstance(entry, dict) and entry.get("image_directory"):
+            if not entry.get("control_directory"):
+                found.add("plain")
+            else:
+                found.add("timed" if entry.get("fp_1f_clean_indices") else "reference")
+    return next((kind for kind in ("plain", "reference", "timed") if kind in found), "")
 
 
 def round_frames_to_4n_plus_1(frames: int) -> int:

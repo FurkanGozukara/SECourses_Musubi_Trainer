@@ -132,6 +132,19 @@ def test_automagic2_preflight_lists_every_fix_and_recommends_safe_alternative():
         assert expected in message
 
 
+def test_automagic4_is_kept_for_old_presets_but_not_recommended():
+    guidance = optimizer_guidance("Automagic4")
+    assert "not recommended" in guidance and "Automagic5" in guidance and "Automagic3" in guidance
+    assert "not recommended" not in optimizer_guidance("Automagic5")
+
+
+def test_automagic5_announces_its_non_fused_mode_and_names_itself_in_errors():
+    warnings = validate_automagic_configuration({"optimizer_type": "Automagic5", "gradient_accumulation_steps": 2})
+    assert "Automagic5 will use its safe non-fused mode" in warnings[0]
+    with pytest.raises(ValueError, match="Automagic5 fused=True cannot start"):
+        validate_automagic_configuration({"optimizer_type": "Automagic5", "optimizer_args": "fused=True", "max_grad_norm": 1})
+
+
 def test_separate_fused_backward_checkbox_explains_automagic2_internal_fusion():
     with pytest.raises(ValueError, match="already performs its own fused updates"):
         validate_automagic_configuration(
@@ -162,7 +175,7 @@ def test_automagic3_preflight_announces_automatic_non_fused_mode():
     assert "Max Gradient Norm is 1" in warnings[0]
 
 
-@pytest.mark.parametrize("optimizer_type", ["Automagic", "Automagic3"])
+@pytest.mark.parametrize("optimizer_type", ["Automagic", "Automagic3", "Automagic5"])
 def test_explicit_fused_automagic_rejects_incompatible_values(optimizer_type):
     with pytest.raises(ValueError, match="fused=True cannot start"):
         validate_automagic_configuration(

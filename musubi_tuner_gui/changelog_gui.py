@@ -4,6 +4,112 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V41 — 27 December 2026 — 🖼️ MiniMax H3 Image, 🎎 Anima 2.9B, 🗣️ Kandinsky S2V, H3 from photos & fine-tuning, 🧪 Automagic5, faster page",
+        """
+**🆕 Four new model cards, 510 total presets across 37 folders, MiniMax H3 training from photos alone and full fine-tuning, the Automagic5 optimizer, a page that opens about four times faster, safer saving and exact resume, and fixes that change some results: please read "Results that change" below.**
+
+**🖼️ MiniMax H3 Image and MiniMax H3 Image Edit (new cards)**
+
+- Text-to-image (LoRA / DoRA and full fine-tuning) and editing with reference images (LoRA / DoRA; each target's references go into a `control_images` sub-folder).
+- The model draws an image in 6 steps without CFG. Training uses exactly those six noise levels, so Timestep Sampling and Flow Shift have no effect here.
+- ostris' training adapter is on while training and is left out of the training samples and of the saved file.
+- Tested on the real model: DoRA rank 128 at 1024 px on the INT8 model without block swap peaked at 26.4 GB for text-to-image and 28.8 GB for editing with one reference (RTX 5090). The 32 GB Edit preset swaps 6 blocks (measured 27.9 GB with samples). The text-to-image DoRA works in ComfyUI (same prompt and seed give the same person and scene). Resuming works: a resumed training behaves like the uninterrupted one. Two trainings with the same seed do not give exactly the same LoRA with this model. In a run with 13 photos the face match with the person rose from 0.01 to 0.66 after 455 steps (portrait prompt, three seeds). With captions of only the trigger word, prompts without it took over part of the look too. An Edit DoRA trained 144 steps on six test pairs and followed them, while another instruction still worked: that shows that Edit training works, not how well it learns a particular edit. Full fine-tuning passed end-to-end (20-step AdaFactor train, 40 GB checkpoint save, reload and resume with Automagic5, all 211 trainable matrices updated and the 52 AdaLN tensors kept frozen, plus 8 GB LoRA preset verified with samples at 5.81 GB on Linux).
+- Shipped presets: 6 LoRA (8 to 32 GB) and 6 full fine-tuning (8 to 32 GB) for MiniMax H3 Image, plus 5 LoRA (10 to 32 GB) for MiniMax H3 Image Edit.
+- Downloads: **MiniMax H3 Image** (about 38 GB, INT8 model for LoRA and Edit). Fine-tuning needs the BF16 model as well, which is its own entry in the downloader.
+
+**🎬 MiniMax H3: train it on images, on clips, or on both**
+
+- **Images only:** point the card at a folder of photos, no video needed. Tested on one RTX 5090 with 13 photos at 1024 px (INT8 model, DoRA rank 128, training adapter, no block swap): 27.5 GB with training samples, 1.73 s/step with samples and saves. The face match with the person rose from 0.04 to 0.50 after 312 steps and fell to 0.29 after 520 (one portrait prompt, one seed), so compare the checkpoints in the middle. Prompts without the trigger word took over the person's look too. ComfyUI's loader takes the whole file. Six photo presets (`_Images`, 8 to 32 GB) ship alongside the five clip presets.
+- **Images and clips in one run**, also from one folder: images never touch the sound loss. Tested briefly with 13 photos and two clips: both kinds train and the sound stays; we have not judged the quality.
+- **Full fine-tuning** of the BF16 model (new): 7 shipped presets (8 to 48 GB). Tested on the real model (13-step train, 40.2 GB save, reload, resume with bit-equal step-5 loss, and ComfyUI key check with 0 missing/unknown/mismatched keys).
+- **Image editing & references:** Task fl2va with Use Control Images, or Task ref2va with references (short runs verified mechanics: all 200/200 LoRA layers trained with reference encoding; edit quality not judged).
+- **Training adapter: recommended when you train on photos.** It needs no extra pass and also works beside the INT8 model, so the 40 GB BF16 file is not needed for a LoRA. In our comparison (one photo set, 520 steps, four seeds) it learned the person as well as the guidance loss, with cleaner pictures that follow the prompt better. The tab still starts with the guidance loss, which stays the default for clips. The adapter comes with the MiniMax H3 downloads. Save every few epochs and choose by the samples: the last save is not always the best one.
+- **Less RAM while loading:** loading the text encoder with streamed layers peaks at 15.3 instead of 29.4 GB of RAM, and with block swap only the swapped blocks go through RAM (LoRA training). MiniMax H3 Image uses the same loader.
+- **Training samples need less VRAM:** blocks of the model wait in RAM while a sample is decoded. When most blocks are swapped, the 4.9 GB video VAE itself runs layer by layer: about 1 GB instead of 5.5 GB for a 1024 px photo, with identical pixels. On an RTX 5090 that took about 13 seconds for the photo and 22 seconds for a 5-second clip at 384x576.
+
+**🎎 Anima 2.9B (new card)**
+
+- The 40-block Anima has its own card: LoRA / DoRA and full fine-tuning, on BF16 or INT8 ConvRot. Block Swap goes up to 38 blocks and Skip Checkpointing up to 40, read from the file.
+- Tested on one RTX 5090 at 1024 px without block swap: DoRA rank 128 9.5 GB and 2.1 s/step, on the INT8 model 6.9 GB, fine-tuning 7.4 GB. A 1024 px training sample needs up to 17.7 GB for a moment; a smaller GPU decodes it on the CPU. ComfyUI loads the whole DoRA, and a fine-tuned model loads and trains again.
+- 21 measured presets ship (7 BF16 LoRA, 7 INT8 LoRA, 7 full fine-tuning, 6 to 32 GB).
+- A LoRA fits the size it was trained on: train on this card for Anima 2.9B, on the Anima card for Anima-Base, Aesthetic and Turbo.
+- Downloads: **Anima 2.9B** (about 7.3 GB) and an optional INT8 ConvRot model (about 3.1 GB).
+
+**🗣️ Kandinsky S2V 1.0 (new card)**
+
+- A card for LoRA / DoRA training of the speech-to-video model that turns a reference image, a voice recording and a prompt into a talking video. Lite and Pro.
+- Tested with short runs: training, saving, clean talking samples and resuming from a saved state all work, and the speech changes the mouth and head movement. A long training and the lip sync were not judged yet.
+- 7 presets for 6 to 32 GB GPUs: all caching peaks and the 16 and 32 GB training peaks are measured; the remaining training peaks are estimates.
+- The dataset is clips of up to 125 frames at 25 fps, each with speech and a caption. Low-VRAM Text Caching streams the speech and text encoder through the GPU.
+
+**📊 Presets for the new models (510 total across 37 folders).** Learning rate, rank and step counts of the V41 models are estimated from the model makers' recipes and from related models, not from a hyperparameter study. Anima 2.9B's 21 presets are measured for VRAM; MiniMax H3 Image, H3 Image Edit, H3 photos / fine-tuning and Kandinsky S2V combine measured points with block-scaled estimates. Only LTX 2.5 Audio and LTX 2.3 Audio (plus SDXL LoRA and Z-Image Turbo fine-tuning) have no shipped presets yet.
+
+**🧪 Automagic5 optimizer** (from ai-toolkit)
+
+- It finds its own learning rate during the training; the live monitor shows the rate it is using, and your Learning Rate is only the start.
+- You can choose it for every model: verified across all 64 model/mode checks (every image, video, edit, Turbo, INT8, audio, and full fine-tuning trainer — finite loss, live learning-rate adaptation, Automagic5 CUDA kernels, and clean checkpoint reloads).
+- Choosing an Automagic optimizer now turns Fused Backward Pass off by itself.
+- Automagic4 stays for old presets but is no longer recommended: its author withdrew it.
+
+**🧮 Model Quantizer**
+
+- Two new formats for current ComfyUI versions: **W6A8** (6-bit weights, 25% smaller than INT8) and **W4A4** (4-bit, experimental). Verified on real Anima 2.9B converted to W6A8 (2.65 GB, 0.59 GB VRAM, 4.08 GB RAM) and loaded on ComfyUI GPU (40/40 layers OK, mean weight error 0.0193, output error 0.0213); W4A4 verified on synthetic ComfyUI GPU load checks (no pictures made yet).
+- 14 new model filters (43 model-family profiles and 17 quality presets total), including MiniMax H3, MOSS-Image, FIBO 2.0, Mage-Flow and HiDream-O1.
+- Large layers are converted in parts to use less VRAM: on real Ideogram 4.6 BF16, VRAM allocated dropped from 1.23 to 0.53 GB (reserved 1.49 to 0.55 GB) and RAM from 9.66 to 8.28 GB with matching outputs. A learned FP8 / INT8 conversion can finish a layer on the CPU when the GPU runs out of memory (off by default).
+- Layers that are left out keep the data type of the source file.
+
+**💾 Safer saving (all trainers)**
+
+- **Saving a LoRA needs less extra memory**, because the file is no longer built two more times in RAM: about half as much in the main trainer (measured on Linux), about 60% less for a real SDXL DoRA (Windows, RAM plus page file). A save that ran out of memory could end the training without a clear message.
+- **A failed save no longer damages an older checkpoint:** LoRAs and fine-tuned models are written as `<name>.partial` first and renamed when they are complete (verified across Kandinsky 6, Anima, MiniMax H3, FLUX.1 and SDXL).
+- **One warning line** before a save when memory or disk space looks too small.
+- Fine-tuning gains the last two points; its saves need as much memory as before. The saved weights are the same.
+
+**⚡ The page opens and reacts faster.** The first load went from 7.2 to 1.8 seconds (median of five rounds on one PC). Changing the model and typing a number keep the browser busy for less time too. Clean old caches and the Tools fields fit on phones and tablets, and unchecked boxes have a visible border in the light theme.
+
+**🎯 Results that change against V40**
+
+- **FLUX.1 and SDXL: the same seed gives slightly different results.** FLUX.1 and SDXL now train every image exactly as often as its repeats say: the first batches of an epoch came from the previous epoch's shuffle, so some images were trained twice and others not at all. The other models already shuffled correctly and keep their order.
+- **Several GPUs:** every GPU now trains on its own noise and timesteps (verified with two-process CPU tests). With a seed set, all GPUs drew the same ones. A resumed LoRA run goes on with new image orders instead of repeating the first epochs. Single-GPU training is not affected.
+
+**🐛 Fixes**
+
+- **Krea 2 Turbo and Qwen-Image 2.1 Turbo could train without their training adapter.** Loading a Turbo preset before its files were downloaded emptied the Training Adapter path, without a message. The path now stays, and Start names a missing file; a saved preset with an empty path gets it back when you load it. If you loaded a Turbo preset in V40 before the download, that LoRA was probably trained without the adapter: consider training it again.
+- **SDXL LoRA with block swap** stopped with "object of type 'bool' has no len()" before the first step. It trains now. Only runs where you had raised Blocks to Swap yourself were affected: the default is 0, and the SDXL fine-tuning presets use other code.
+- **Resume, LoRA of all models:** a resumed run continues in the middle of an epoch with the images that were still to come, and with the right step, epoch and file numbers. LoRA runs of MiniMax H3, Kandinsky 6 and Qwen-Image 2.1 (and Turbo) started at step 0 again and trained the full number of steps; the other models showed some images of the interrupted epoch twice and left others out. LTX audio training and runs on several GPUs continue at the right step, but not with exactly the same images or noise.
+- **States saved with V40 and earlier still load.** Their step is read from the state's learning-rate schedule (`scheduler.bin`) or its folder name; if neither has it, the log says so and the count starts at 0. The interrupted epoch gets a new image order.
+- **Resume, FLUX.1 and SDXL:** a resumed run continues where the state was saved, for both LoRA and full fine-tuning (verified on real FLUX.1 LoRA, SDXL LoRA and SDXL fine-tuning runs: step after resume bit-equal, same images and timesteps). Before, it trained the full number of steps again. Older LoRA states load. To train a finished run further, raise Max Epochs or Max Steps.
+- **FLUX.1 and SDXL LoRA, FLUX.1 fine-tuning:** the progress bar counts the first step and ends on the final step; it stayed one step behind before (verified on Windows through the live app). The training itself was right.
+- **Resume, full fine-tuning** with Fused Backward Pass (Anima, FIBO 2.0, FLUX.2, FLUX Kontext, Ideogram 4, Kandinsky 6, Krea 2, MOSS-Image): the run uses the learning rate of the resumed schedule instead of the old one (verified on real Kandinsky 6 R2AV linear-schedule resume).
+- **LTX 2.3 and LTX 2.5 fine-tuning reload:** DiT-only fine-tuned checkpoints now preserve the model configuration metadata and strip the wrapper prefix on load, so continuing training from a DiT-only fine-tune works cleanly (verified on real LTX 2.3 and LTX 2.5 fine-tune reloads).
+- **Kandinsky 6 latent caches could be cut off** (V35 to V40). With Frame Extraction "full", or typed lengths such as 61 or 125 frames, the last 4 frames of a clip were missing while its sound was complete. With little free VRAM or a low VAE Tiling Memory, larger sizes could also lose rows at the bottom or columns at the right edge, in caches and in samples. Start now finds cut caches and makes them again, as long as latent caching is on (the default); otherwise training stops with a message. The shipped presets and the default of 121 frames use safe lengths.
+- **Caching** stops with an error that names the file when an encoder returns NaN or Inf. Before, NaN was replaced by zeros and trained. If an earlier caching run warned about NaN, delete those caches.
+- **Fine-tuning with Fused / Triton AdaFactor:** a NaN or Inf gradient no longer damages the model. The update of that layer is skipped and the log says how often it happened.
+- **Fused Backward Pass on several GPUs** is refused with a clear message (HiDream-O1, Qwen Image, Qwen-Image 2.1, Z-Image fine-tuning): each GPU would have trained its own copy.
+- **Ideogram 4 / 4.6:** text features are prepared on the GPU and only for the text, with the same output apart from rounding. The 24 GB LoRA preset we measured on Ideogram 4.6 needs about 2.9 GB less VRAM (19.4 → 16.4 GB, same loss).
+- **INT8 ConvRot in FP16:** very small activations are no longer lost.
+- **MiniMax H3:** caching with Disable MMAP on no longer stops with an unknown option.
+- **Wan 2.1 text-to-video:** caching the videos no longer loads the CLIP model, which this training never uses. Every clip was encoded twice when a CLIP path was set, as in our presets. Existing caches stay valid.
+- **Wan 2.2 text-to-image, both 12 GB presets:** images are cached on the GPU (about 5.6 GB) and texts on the CPU. It was the other way round, although the text encoder needs 11 GB of VRAM. The training settings are unchanged.
+- **Automagic v1** no longer stops at the first logged step when TensorBoard or another tracker is on.
+- **FLUX.1 / SDXL sample prompts** that begin like an option ("n gauge train ...") are read as text.
+
+**⚠️ Known limits**
+
+- **AdaFactor with full BF16:** loading a training state rounds the optimizer's memory to BF16, as before. A resumed run comes very close to the uninterrupted one but is not bit-for-bit equal.
+- **Automagic5 fine-tuning in BF16:** the part of an update that is smaller than one BF16 step is not saved in a training state. The rest of the state comes back exactly.
+- **W4A4 is for experiments, not for quality:** its error in our test was about 0.21, against 0.02 for W6A8 and 0.01 for INT8.
+- **Training states and the merge, extract and resize scripts** still write straight to their final files, without the `.partial` step and the warning.
+- **MiniMax H3 Image, fine textures:** very fine weave, newsprint and similar textures can show a grid of small purple marks. They come from the model's own image VAE, not from your LoRA; ComfyUI draws them too.
+
+**🧰 Wan 2.1 / 2.2:** ConvRot INT8 is a new base quantization option for LoRA training (verified on Wan 2.2 T2I and two-expert T2V DoRA runs: ~1 GB less VRAM than FP8 at matching loss, clean 33-frame 832x480 sample, all 400/400 DoRA patches accepted by ComfyUI; no shipped preset uses it yet), and `--vae_cache_cpu` saves 2.0–3.1 GB of VRAM during latent caching at 768–960 px.
+
+**⬆️ Gradio 6.34.** The other libraries stay at their V40 versions.
+
+**🧪 Checked:** 5,981 CPU tests passed on Windows across all four repositories (0 failed, 0 errors, 249 CUDA-only skipped; 0 regressions against V40), all 39 model cards and 57 recommended presets verified end-to-end in the live Gradio UI (0 console errors, 0 layout overflows, 0 shifted settings), real `Windows_Start_App.bat` launch verified, and real Windows GPU runs checked for SDXL LoRA progress bar and Kandinsky 6 cut-cache handling.
+""",
+    ),
+    (
         "V40 — 13 December 2026 — 🎨 Ideogram 4.6 (LoRA, Edit, Fine-Tuning), faster INT8 start, Ideogram 4 position fix",
         """
 **🎨 New model: Ideogram 4.6 dev — LoRA, editing LoRA and full fine-tuning, with measured presets for every GPU tier.**

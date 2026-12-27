@@ -22,7 +22,7 @@ import re
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 from typing import Callable
@@ -193,14 +193,18 @@ class ImageArchSpec:
     defaults: dict = field(default_factory=dict)
     lora_defaults: dict = field(default_factory=dict)
     full_defaults: dict = field(default_factory=dict)
+    full_model_files: dict = field(default_factory=dict)  # model path key -> file name, where fine-tuning needs another file than LoRA
     gui_only_keys: frozenset = frozenset()
     notes: str = ""
     build_latent_cache_args: Callable[[dict], list[str]] | None = None
     build_text_cache_args: Callable[[dict], list[str]] | None = None
     validate: Callable[[dict, bool], None] | None = None
+    validate_run: Callable[[dict, bool], None] | None = None  # Start / Print Command only: Save keeps such a value
     dataset_kind: str = "image"  # "image" | "video" (video datasets also accept image folders)
     default_frames: int = 121
     download_bundles: tuple = ()  # Download_Train_Models.py --model keys
+    # the model exists only distilled (MiniMax H3 Image): its training adapter always applies, in fine-tuning too
+    distilled_only: bool = False
 
     @property
     def supports_full_finetune(self) -> bool:
@@ -1006,6 +1010,135 @@ FIBO_2 = ImageArchSpec(
 )
 
 
+H3_IMAGE_TEXT_LAYERS = 50
+
+
+def _h3_image_text_args(params: dict) -> list[str]:
+    args = ["--text_encoder", str(params["text_encoder"])]
+    blocks = int(params.get("text_encoder_blocks_to_swap") or 0)
+    if blocks:
+        args.extend(["--text_encoder_blocks_to_swap", str(blocks)])
+    if params.get("nvfp4_scaled_mm"):
+        args.append("--nvfp4_scaled_mm")
+    return args
+
+
+def _h3_image_validate_run(params: dict, full_finetune: bool) -> None:
+    if int(params.get("dataset_batch_size") or 1) > 1:
+        raise ValueError("MiniMax H3 Image trains one image per step: set the dataset batch size to 1 and raise Gradient Accumulation Steps instead.")
+    if not 0 <= int(params.get("text_encoder_blocks_to_swap") or 0) <= H3_IMAGE_TEXT_LAYERS:
+        raise ValueError(f"Text Encoder Layers to Stream must be between 0 and {H3_IMAGE_TEXT_LAYERS} (the Qwen3-VL 32B decoder layers).")
+    dit = str(params.get("dit") or "").strip()
+    if full_finetune and (not os.path.exists(dit) or "int8" in os.path.basename(dit).lower()):
+        raise ValueError(
+            "MiniMax H3 Image fine-tuning trains BF16 weights: choose minimax_h3_image_pruned_bf16.safetensors, not the INT8 file. It is a download of "
+            "its own: MiniMax H3 Image BF16 DiT (Download_Train_Models.py --model minimax_h3_image_bf16)."
+            + (f" Not found: {dit}" if dit and not os.path.exists(dit) else "")
+        )
+
+
+MINIMAX_H3_IMAGE = ImageArchSpec(
+    key="minimax_h3_image",
+    display_name="MiniMax H3 Image",
+    slug="minimax_h3_image",
+    network_module="networks.lora_minimax_h3",
+    train_script="minimax_h3_image_train_network.py",
+    full_train_script="minimax_h3_image_train.py",
+    latent_cache_script="minimax_h3_image_cache_latents.py",
+    text_cache_script="minimax_h3_image_cache_text_encoder_outputs.py",
+    model_folder="Training_Models_MiniMax_H3_Image",
+    model_paths=(
+        ModelPath(
+            "dit",
+            "MiniMax H3 Image DiT",
+            "minimax_h3_image_pruned_int8_convrot.safetensors",
+            "LoRA: the INT8 ConvRot file (Comfy-Org/MiniMax-H3-Image), or the BF16 file, which ConvRot INT8 Base quantizes while loading. "
+            "Fine-tuning: the BF16 file (minimax_h3_image_pruned_bf16).",
+            frozenset({"train"}),
+        ),
+        ModelPath("vae", "MiniMax H3 Image VAE", "minimax_h3_image_vae_fp16.safetensors", "The image VAE. Needed for latent caching and samples.", frozenset({"latent", "sample"})),
+        ModelPath(
+            "text_encoder",
+            "Qwen3-VL 32B Text Encoder",
+            "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "The MiniMax H3 text encoder, NVFP4 (15.7 GB) or INT8 ConvRot (27 GB, closer to BF16): the same files as MiniMax H3 video. "
+            "Needed for text caching and samples.",
+            frozenset({"text", "sample"}),
+        ),
+        ModelPath(
+            "training_adapter_path",
+            "Training Adapter",
+            "minimax_h3_image_training_adapter_v1.safetensors",
+            "ostris' training adapter: it undoes the 6-step distillation while the LoRA or fine-tune learns, and is left out of the "
+            "training samples and of the saved file.",
+            frozenset(),
+        ),
+    ),
+    max_blocks_to_swap=48,  # 50 blocks; backward needs 2 resident
+    max_blocks_to_swap_full=48,
+    preset_folders=("MiniMax_H3_Image_Training_Configs", "MiniMax_H3_Image_Edit_Training_Configs"),
+    download_bundles=("minimax_h3_image",),
+    supports_fp8_scaled=False,
+    distilled_only=True,
+    timestep_choices=("uniform",),
+    weighting_choices=("none",),
+    resolution_step=32,
+    supports_control_images=True,
+    control_label="Use reference images (MiniMax H3 Image editing, 1+ ordered references per target)",
+    references_keep_framing=True,  # control_resolution caps their size (musubi minimax_h3/image.py reference_size)
+    sample_flags=("w", "h", "s", "d"),
+    extras=(
+        ExtraOption(
+            "convrot_int8",
+            "checkbox",
+            "ConvRot INT8 Base (LoRA)",
+            True,
+            "model",
+            "Quantize the frozen BF16 DiT's attention and MLP layers to ConvRot INT8 while loading, after the training adapter is "
+            "merged: about half their BF16 memory. An INT8 ConvRot DiT file is used as it is, with the adapter beside it.",
+            lora_only=True,
+        ),
+        ExtraOption("convrot_int8_bwd", "dropdown", "ConvRot INT8 Backward", "bf16", "model", "bf16 = most accurate; int8 = faster gradients (needs Triton).", choices=("bf16", "int8"), lora_only=True),
+        ExtraOption(
+            "text_encoder_blocks_to_swap",
+            "number",
+            "Text Encoder Layers to Stream",
+            50,
+            "caching",
+            "How many of the 50 Qwen3-VL 32B layers stream from system RAM while captions and sample prompts are encoded (50 = least VRAM, 0 = all on the GPU).",
+            minimum=0,
+            maximum=H3_IMAGE_TEXT_LAYERS,
+            step=1,
+        ),
+        ExtraOption("nvfp4_scaled_mm", "checkbox", "NVFP4 Scaled Matmul", False, "caching", "Native NVFP4 kernels for the NVFP4 text encoder (Blackwell GPUs only); off = dequantized weights."),
+        TRAINABLE_RING_OPTION,
+        TRITON_ADAFACTOR_OPTION,
+    ),
+    defaults={
+        "vae_dtype": "float16",  # the decoder's released precision; the encoder always runs in float32
+        "timestep_sampling": "uniform",  # over the model's six sampling sigmas; shift and weighting have no effect
+        "weighting_scheme": "none",
+        "sample_steps": 6,
+        "sample_cfg_scale": 1.0,
+        "sample_negative_prompt": "",
+        "adafactor_triton": True,
+    },
+    # from one 13-photo person run (2026-12-27): LR 1e-4 learned the person by step 455 of 520, samples and saves every few epochs
+    lora_defaults={**COMMON_LORA_DEFAULTS, "learning_rate": 1e-4, "max_train_epochs": 35, "save_every_n_epochs": 5, "sample_every_n_epochs": 5},
+    full_defaults={**COMMON_FULL_DEFAULTS, "max_train_epochs": 200, "save_every_n_epochs": 50, "sample_every_n_epochs": 10},  # a save is 40 GB
+    full_model_files={"dit": "minimax_h3_image_pruned_bf16.safetensors"},
+    gui_only_keys=frozenset({"training_adapter_path"}),
+    notes=(
+        "MiniMax H3 Image (the MiniMax H3 DiT without its audio stream, Qwen3-VL 32B text encoder, its own image VAE): a 6-step model "
+        "without CFG, made for large images. LoRA / DoRA for text-to-image, or editing with reference images; full fine-tuning trains the "
+        "DiT in BF16. Training uses the model's six sampling sigmas, each through its own output head, with ostris' training adapter on."
+    ),
+    build_latent_cache_args=_flux3_latent_args,
+    build_text_cache_args=_h3_image_text_args,
+    validate_run=_h3_image_validate_run,
+)
+
+
 def _anima_text_args(params: dict) -> list[str]:
     return [
         "--text_encoder",
@@ -1020,6 +1153,9 @@ def _anima_validate(params: dict, full_finetune: bool) -> None:
         raise ValueError("Anima rejects plain FP8 Base (it would also cast the norms and embedders); enable Scaled FP8 together with FP8 Base.")
     if not full_finetune and params.get("convrot_int8") and (params.get("fp8_base") or params.get("fp8_scaled")):
         raise ValueError("Anima: ConvRot INT8 Base and FP8 Base are mutually exclusive; choose one base quantization.")
+    blocks = checkpoint_skip.anima_block_count(params)
+    if blocks and int(params.get("blocks_to_swap") or 0) > blocks - 2:
+        raise ValueError(f"This Anima DiT has {blocks} blocks, so at most {blocks - 2} can be swapped (Anima 26, Anima 2.9B 38).")
 
 
 ANIMA_NEGATIVE_PROMPT = "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia"
@@ -1040,17 +1176,28 @@ ANIMA = ImageArchSpec(
             "anima-base-v1.0.safetensors",
             "The BF16 Anima-Base model (circlestone-labs/Anima), which the model card names for LoRA training; the LoRA also loads on "
             "Anima-Aesthetic and Anima-Turbo. LoRA training also takes the INT8 ConvRot file (ruwwww/Anima-ConvRot) as it is; "
-            "fine-tuning needs the BF16 file and saves a DiT in the same layout.",
+            "fine-tuning needs the BF16 file and saves a DiT in the same layout. Anima 2.9B (Gazingstars123/Anima-2.9B, 40 blocks) "
+            "and its fine-tunes such as Anima-Gem-2.9B train the same way.",
             frozenset({"train"}),
         ),
         ModelPath("vae", "Qwen-Image VAE", "qwen_image_vae.safetensors", "Anima uses the Qwen-Image VAE. Needed for latent caching and samples.", frozenset({"latent", "sample"})),
         ModelPath("text_encoder", "Qwen3 0.6B Text Encoder", "qwen_3_06b_base.safetensors", "Qwen3-0.6B base. Needed for text caching and samples.", frozenset({"text", "sample"})),
     ),
-    max_blocks_to_swap=26,  # 28 blocks; backward needs 2 resident
-    max_blocks_to_swap_full=26,
-    preset_folders=("Anima_Training_Configs",),
-    download_bundles=("anima", "anima_int8"),
+    max_blocks_to_swap=38,  # Anima 2.9B: 40 blocks; backward needs 2 resident (_anima_validate: 26 for the 28 blocks of Anima)
+    max_blocks_to_swap_full=38,
+    preset_folders=("Anima_Training_Configs", "Anima_2.9B_Training_Configs"),
+    download_bundles=("anima", "anima_int8", "anima_29b", "anima_29b_int8"),
     extras=(
+        ExtraOption(
+            "model_variant",
+            "dropdown",
+            "Model Variant",
+            "auto",
+            "model",
+            "auto = the DiT file decides; 2B = Anima (28 blocks, up to 26 swapped), 2.9B = Anima 2.9B (40 blocks, up to 38 swapped).",
+            choices=("auto", "2B", "2.9B"),
+            runtime=False,
+        ),
         ExtraOption("caching_teo_text_encoder_dtype", "dropdown", "Text Encoder Dtype", "bfloat16", "caching", "Use float32 only for CPU caching.", choices=("bfloat16", "float32"), runtime=False),
         ExtraOption(
             "sample_solver",
@@ -1278,7 +1425,57 @@ def _k6_validate(params: dict, full_finetune: bool) -> None:
             )
 
 
+def is_kandinsky_s2v(params: dict) -> bool:
+    return str((params or {}).get("task") or "") == "s2v"
+
+
+def _s2v_latent_args(params: dict) -> list[str]:
+    args = ["--vae", str(params["vae"]), "--text_encoder_omni", str(params["text_encoder_omni"]), "--skip_broken"]
+    vae_memory_gb = float(params.get("caching_latent_vae_memory_gb") or 0)
+    if vae_memory_gb > 0:
+        args.extend(["--vae_tiling_memory_gb", f"{vae_memory_gb:g}"])
+    return args
+
+
+def _s2v_text_args(params: dict) -> list[str]:
+    args = ["--text_encoder_omni", str(params["text_encoder_omni"]), "--text_encoder_clip", str(params["text_encoder_clip"])]
+    if params.get("caching_teo_low_vram"):
+        args.append("--low_vram_text_encoding")
+    return args
+
+
+def _s2v_validate(params: dict, full_finetune: bool) -> None:
+    if full_finetune:
+        raise ValueError("Kandinsky S2V (Task s2v) trains LoRAs only; set Training Mode to LoRA Training.")
+    if params.get("fp8_base") or params.get("fp8_scaled"):
+        raise ValueError("Kandinsky S2V has no FP8 base; use ConvRot INT8 Base (LoRA) to save VRAM.")
+    if params.get("compile"):
+        raise ValueError("Kandinsky S2V does not support Compile; turn it off.")
+    schedule = (str(params.get("timestep_sampling") or "uniform"), str(params.get("weighting_scheme") or "none"), float(params.get("discrete_flow_shift") or 1.0))
+    if schedule != ("uniform", "none", 1.0):
+        raise ValueError(
+            "Kandinsky S2V shifts its uniform times with Scheduler Scale (10 for the released models): set Timestep Sampling "
+            "uniform, Weighting Scheme none and Discrete Flow Shift 1."
+        )
+    if float(params.get("scheduler_scale") or 0) <= 0:
+        raise ValueError("Kandinsky S2V needs a Scheduler Scale above 0 (10 for the released models).")
+    variant = str(params.get("model_variant") or "auto")
+    lite = variant == "lite" or (variant == "auto" and "lite" in str(params.get("dit") or "").lower())
+    if lite and int(params.get("blocks_to_swap") or 0) > 28:
+        raise ValueError("Kandinsky S2V Lite allows at most 28 swapped blocks (Pro allows 56).")
+    frames = int(params.get("num_frames") or S2V_MAX_FRAMES)
+    if round_frames_to_4n_plus_1(frames) != frames or not 5 <= frames <= S2V_MAX_FRAMES:
+        raise ValueError(f"Kandinsky S2V clips have 4*n+1 frames, 5 to {S2V_MAX_FRAMES} at 25 fps ({S2V_MAX_FRAMES} = 5 seconds); got {frames}.")
+    if int(params.get("dataset_batch_size") or 1) != 1:
+        raise ValueError("Kandinsky S2V trains with batch size 1; raise gradient accumulation instead.")
+
+
 K6_LITE = "Kandinsky-6.0-Lite-5s-Diffusers"
+S2V_LITE_DIT = "Kandinsky-S2V-1.0-Lite/model/kandinsky_s2v_lite.safetensors"
+S2V_MAX_FRAMES = 125
+# what the user's switch to Task s2v (and back) sets in the classic tab; the unified card has these as its defaults
+S2V_RECIPE = {"scheduler_scale": 10.0, "num_frames": 125, "dataset_resolution_width": 768, "dataset_resolution_height": 512,
+              "sample_width": 768, "sample_height": 512, "sample_num_frames": 125, "sample_steps": 49, "sample_cfg_scale": 3.0}
 KANDINSKY_6 = ImageArchSpec(
     key="kandinsky6",
     display_name="Kandinsky 6",
@@ -1296,10 +1493,11 @@ KANDINSKY_6 = ImageArchSpec(
         ModelPath("vocoder", "Vocoder Folder", f"{K6_LITE}/vocoder", "BigVGAN vocoder, needed only for training samples.", frozenset({"sample"}), is_dir=True),
         ModelPath("text_encoder_qwen", "Qwen2.5-VL Text Encoder Folder", f"{K6_LITE}/text_encoder", "Needed for text caching and samples.", frozenset({"text", "sample"}), is_dir=True),
         ModelPath("text_encoder_clip", "CLIP Text Encoder Folder", f"{K6_LITE}/text_encoder_2", "Needed for text caching and samples.", frozenset({"text", "sample"}), is_dir=True),
+        ModelPath("text_encoder_omni", "Qwen2.5-Omni Encoder Folder (s2v)", "Qwen2.5-Omni-7B", "Task s2v only: speech and text encoder of Kandinsky S2V, needed for caching and samples.", frozenset(), is_dir=True),
     ),
     max_blocks_to_swap=58,
     max_blocks_to_swap_full=58,
-    preset_folders=("Kandinsky_6_Training_Configs",),
+    preset_folders=("Kandinsky_6_Training_Configs", "Kandinsky_S2V_Training_Configs"),
     download_bundles=("kandinsky6_lite",),
     supported_attention=frozenset({"sdpa"}),
     timestep_choices=("uniform", "shift", "sigmoid", "logsnr"),
@@ -1317,13 +1515,14 @@ KANDINSKY_6 = ImageArchSpec(
             "model",
             "t2av = text to video+audio; ti2av = first-frame conditioned (needs a JSONL dataset with control_path); r2av = "
             "a prompt plus up to 8 reference images named @Image 1, @Image 2 ... (a JSONL with references; a released "
-            "checkpoint needs Fine-Tuning first).",
-            choices=("t2av", "ti2av", "r2av"),
+            "checkpoint needs Fine-Tuning first); s2v = Kandinsky S2V, a separate model: a talking video from speech and a "
+            "reference image (LoRA only, its own DiT and Qwen2.5-Omni).",
+            choices=("t2av", "ti2av", "r2av", "s2v"),
         ),
         ExtraOption("max_reference_slots", "number", "R2AV Reference Slots", 0, "model", "R2AV: reference slots a released checkpoint gets (0 = 8); a checkpoint that has them keeps its own count.", minimum=0, maximum=8, step=1),
         ExtraOption("convrot_int8", "checkbox", "ConvRot INT8 Base (LoRA)", False, "model", "Quantize the frozen DiT to ConvRot INT8 while loading (needs Triton). Not combinable with FP8.", lora_only=True),
         ExtraOption("convrot_int8_bwd", "dropdown", "ConvRot INT8 Backward", "bf16", "model", "bf16 = most accurate; int8 = faster gradients.", choices=("bf16", "int8"), lora_only=True),
-        ExtraOption("scheduler_scale", "number", "Scheduler Scale", 1.0, "schedule", "Shifted-uniform schedule scale applied to video and audio times.", step=0.1),
+        ExtraOption("scheduler_scale", "number", "Scheduler Scale", 1.0, "schedule", "Shifted-uniform schedule scale applied to video and audio times (Kandinsky 6: 1; s2v: 10).", step=0.1),
         ExtraOption("independent_time", "checkbox", "Independent Video/Audio Times", True, "schedule", "Sample separate diffusion times for video and audio (official default)."),
         ExtraOption("audio_loss_weight", "number", "Audio Loss Weight", 1.0, "schedule", "Scales the audio loss for clips cached with real audio.", step=0.05),
         ExtraOption("video_only", "checkbox", "Video Only (No Audio Supervision)", False, "schedule", "Disable the audio loss entirely."),
@@ -1332,6 +1531,7 @@ KANDINSKY_6 = ImageArchSpec(
         ExtraOption("audio_vae_scaling_factor", "number", "Audio VAE Scaling Factor", 0.5302, "caching", "0.5302 for the regular Lite and Pro checkpoints.", step=0.0001),
         ExtraOption("max_length", "number", "Text Max Length", 1024, "caching", "Qwen2.5-VL token budget for captions.", minimum=64, step=1),
         ExtraOption("caching_teo_quantized_qwen", "checkbox", "NF4 Qwen for Text Caching", False, "caching", "bitsandbytes NF4 text encoder while caching (saves VRAM).", runtime=False),
+        ExtraOption("caching_teo_low_vram", "checkbox", "Low-VRAM Text Caching", False, "caching", "Task s2v: Qwen2.5-Omni's text model waits in CPU RAM and passes through the GPU one layer at a time, also for the training's sample prompts (slower).", runtime=False),
         ExtraOption("caching_latent_vae_memory_gb", "number", "VAE Tiling Memory (GB)", 0, "caching", "Plan the video VAE's encode tiles for at most this much GPU memory; 0 = all free memory. Lower values cache latents with less VRAM (tiles are blended).", runtime=False, minimum=0, step=0.5),
         ExtraOption("ref_pad_value", "number", "R2AV Letterbox Grey", 255, "caching", "R2AV: grey level (0-255) around a reference image fitted to the clip's frame (255 = white); use the same value when generating.", minimum=0, maximum=255, step=1),
         ExtraOption("caching_latent_max_references", "number", "R2AV Max References", 8, "caching", "R2AV: clips with more reference images than this are refused (the model's reference slots).", runtime=False, minimum=1, maximum=8, step=1),
@@ -1381,8 +1581,79 @@ KANDINSKY_6 = ImageArchSpec(
     validate=_k6_validate,
 )
 
+# Speech to video is its own model (Kandinsky S2V 1.0) with its own scripts; the tab, settings and presets are Kandinsky 6's.
+_K6_PATHS = {item.key: item for item in KANDINSKY_6.model_paths}
+KANDINSKY_S2V = replace(
+    KANDINSKY_6,
+    display_name="Kandinsky S2V",
+    slug="kandinsky_s2v",
+    network_module="networks.lora_kandinsky_s2v",
+    train_script="kandinsky6_s2v_train_network.py",
+    full_train_script=None,
+    latent_cache_script="kandinsky6_s2v_cache_latents.py",
+    text_cache_script="kandinsky6_s2v_cache_text_encoder_outputs.py",
+    model_paths=(
+        replace(_K6_PATHS["dit"], label="Kandinsky S2V DiT"),
+        _K6_PATHS["vae"],
+        _K6_PATHS["text_encoder_clip"],
+        replace(_K6_PATHS["text_encoder_omni"], required_for=frozenset({"latent", "text", "sample"})),
+    ),
+    max_blocks_to_swap=56,
+    max_blocks_to_swap_full=56,
+    build_latent_cache_args=_s2v_latent_args,
+    build_text_cache_args=_s2v_text_args,
+    validate=_s2v_validate,
+    default_frames=S2V_MAX_FRAMES,
+)
+K6_ONLY_RUN_KEYS = frozenset({
+    "audio_vae", "vocoder", "text_encoder_qwen", "max_reference_slots", "independent_time", "audio_loss_weight", "video_only",
+    "ref_drop_prob", "ref_guidance_scale", "audio_vae_scaling_factor", "max_length", "ref_pad_value",
+})
+
+
+def task_spec(spec: ImageArchSpec, params: dict) -> ImageArchSpec:
+    """The spec a run uses: Kandinsky 6 with Task s2v is the Kandinsky S2V model."""
+    return KANDINSKY_S2V if spec.key == KANDINSKY_6.key and is_kandinsky_s2v(params) else spec
+
+
+def switch_kandinsky_dit(task, current_dit, model_dir: str) -> str | None:
+    """The DiT for a task: the other model's released file (or an empty path) becomes this one's, cleared when it is missing,
+    so training never starts on the wrong model; a file the user picked stays (None)."""
+    s2v = str(task or "") == "s2v"
+    current = str(current_dit or "").replace("\\", "/").strip().lower()
+    is_s2v_file = os.path.basename(current).startswith("kandinsky_s2v")
+    is_k6_file = "kandinsky-6.0" in current
+    if current and not (is_k6_file if s2v else is_s2v_file):
+        return None
+    target = os.path.normpath(os.path.join(model_dir, S2V_LITE_DIT if s2v else _K6_PATHS["dit"].filename))
+    return target if os.path.exists(target) else ""
+
+
+ANIMA_DIT_FILES = {
+    "2B": ("anima-base-v1.0.safetensors", "anima-base-v1.0-convrot-int8.safetensors"),
+    "2.9B": ("Anima-2.9B-preview-v1.safetensors", "Anima-2.9B-preview-v1_int8_convrot.safetensors"),
+}
+
+
+def switch_anima_dit(variant, current_dit, model_dir: str) -> str | None:
+    """The DiT for a Model Variant: the other size's downloaded file (or an empty path) becomes this one's, next to it or in
+    the model folder, cleared when it is missing; a file the user picked stays, and auto changes nothing (None)."""
+    wanted = str(variant or "auto").strip().upper()
+    if wanted not in ANIMA_DIT_FILES:
+        return None
+    current = str(current_dit or "").strip()
+    others = {name.lower() for size, names in ANIMA_DIT_FILES.items() if size != wanted for name in names}
+    if current and os.path.basename(current.replace("\\", "/")).lower() not in others:
+        return None
+    for folder in ([os.path.dirname(current)] if current else []) + [model_dir]:
+        target = os.path.normpath(os.path.join(folder, ANIMA_DIT_FILES[wanted][0]))
+        if os.path.exists(target):
+            return target
+    return ""
+
+
 ARCHITECTURES: dict[str, ImageArchSpec] = {
-    spec.key: spec for spec in (QWEN_IMAGE_21, ERNIE_IMAGE, MAGE_FLOW, FLUX_3_KLEIN, MOSS_IMAGE, FIBO_2, ANIMA, HIDREAM_O1, KANDINSKY_6)
+    spec.key: spec for spec in (QWEN_IMAGE_21, ERNIE_IMAGE, MAGE_FLOW, FLUX_3_KLEIN, MOSS_IMAGE, FIBO_2, MINIMAX_H3_IMAGE, ANIMA, HIDREAM_O1, KANDINSKY_6)
 }
 
 
@@ -1649,7 +1920,7 @@ def _default_model_paths(spec: ImageArchSpec) -> dict[str, str]:
     for item in spec.model_paths:
         candidate = os.path.join(model_dir, item.filename)
         # a Turbo training adapter belongs to the Turbo variant only (links.py fills it in with the variant)
-        defaults[item.key] = candidate if os.path.exists(candidate) and item.key != TRAINING_ADAPTER_KEY else ""
+        defaults[item.key] = candidate if os.path.exists(candidate) and (item.key != TRAINING_ADAPTER_KEY or spec.distilled_only) else ""
     return defaults
 
 
@@ -1774,6 +2045,10 @@ def architecture_defaults(spec: ImageArchSpec, full_finetune: bool = False) -> d
     defaults.update(spec.defaults)
     defaults.update(spec.full_defaults if full_finetune else spec.lora_defaults)
     defaults.update(_default_model_paths(spec))
+    if full_finetune:
+        for key, name in spec.full_model_files.items():
+            candidate = os.path.normpath(os.path.join(scriptdir, "..", spec.model_folder, name))
+            defaults[key] = candidate if os.path.exists(candidate) else ""
     return defaults
 
 
@@ -1837,11 +2112,17 @@ def fold_training_adapter(spec, param_dict: dict, base_weights: list, multiplier
     other base weights keep their strength), as ai-toolkit samples its Turbo models and ComfyUI runs the LoRA on the plain
     Turbo DiT. Returns (base weights, multipliers, sample multipliers or None)."""
     adapter = strip_path_text(param_dict.get(TRAINING_ADAPTER_KEY)) if spec.model_path(TRAINING_ADAPTER_KEY) else ""
+    turbo = str(param_dict.get("dit_variant") or "base").strip().lower() == "turbo"
+    if validate_paths and turbo and not adapter and not base_weights and not full_finetune and spec.model_path(TRAINING_ADAPTER_KEY):
+        log.warning(
+            "%s Turbo trains WITHOUT its training adapter: the LoRA learns on the distilled model itself, which usually costs "
+            "quality. Set %s to use the adapter.", spec.display_name, spec.model_path(TRAINING_ADAPTER_KEY).label,
+        )
     if not adapter or full_finetune or not validate_paths:
         # fine-tuning trains the Turbo DiT itself (the adapter is LoRA-only); a save keeps the adapter in its own field
         # (folded there, a later switch to the base model would keep merging it)
         return base_weights, multipliers, None
-    if str(param_dict.get("dit_variant") or "base").strip().lower() != "turbo":
+    if not spec.distilled_only and not turbo:
         raise ValueError(
             f"The {spec.model_path(TRAINING_ADAPTER_KEY).label} belongs to the Turbo DiT: clear it, or set the DiT Variant to turbo."
         )
@@ -1870,6 +2151,7 @@ def normalize_parameters(
     validate_paths: bool = True,
 ) -> tuple[dict, list[tuple[str, object]]]:
     param_dict = dict(parameters)
+    spec = task_spec(spec, param_dict)
     if not spec.supports_full_finetune and is_full_fine_tuning(param_dict.get("training_mode")):
         raise ValueError(f"{spec.display_name} supports LoRA training only in this backend.")
     param_dict, parameters, full_finetune = normalize_image_training_parameters(parameters)
@@ -1944,6 +2226,14 @@ def normalize_parameters(
         parameters = [(key, value) for key, value in parameters if key != "base_weights_sample_multiplier"]
         parameters.append(("base_weights_sample_multiplier", sample_multipliers))
 
+    adapter = strip_path_text(param_dict.get(TRAINING_ADAPTER_KEY)) if spec.distilled_only else ""
+    if adapter and full_finetune and validate_paths:
+        # fine-tuning runs it frozen beside the trained weights (--training_adapter), so it never reaches the saved file
+        if not os.path.isfile(adapter):
+            raise ValueError(f"{spec.model_path(TRAINING_ADAPTER_KEY).label} does not exist: {adapter}")
+        param_dict["training_adapter"] = os.path.abspath(adapter)
+        parameters = [(key, value) for key, value in parameters if key != "training_adapter"] + [("training_adapter", param_dict["training_adapter"])]
+
     debug_mode = str(param_dict.get("debug_mode") or "")
     if debug_mode in DEBUG_LOGGING_MODES and not str(param_dict.get("log_with") or "").strip():
         # Guardrail 1: route debug logging through log_with so the runtime TOML gets a
@@ -1955,6 +2245,8 @@ def normalize_parameters(
 
     if not validate_paths:
         return param_dict, parameters
+    if spec.validate_run:
+        spec.validate_run(param_dict, full_finetune)
 
     dataset_config = str(param_dict.get("dataset_config") or "").strip()
     if not dataset_config or not os.path.isfile(dataset_config):
@@ -2017,6 +2309,7 @@ def build_cache_commands(
     python_cmd: str | None = None,
 ) -> tuple[list[str] | None, list[str] | None]:
     python_cmd = python_cmd or sys.executable
+    spec = task_spec(spec, param_dict)
     dataset_config = str(param_dict["dataset_config"])
     gpu_ids = param_dict.get("gpu_ids")
     latent_command = None
@@ -2054,6 +2347,8 @@ def run_config_exclusions(spec: ImageArchSpec, parameters: list[tuple[str, objec
     exclusions = set(GUI_ONLY_KEYS)
     exclusions.update(spec.gui_only_keys)
     exclusions.update(training_mode_runtime_exclusions(param_dict.get("training_mode")))
+    if spec.key == KANDINSKY_6.key:
+        exclusions.update(K6_ONLY_RUN_KEYS if is_kandinsky_s2v(param_dict) else {"text_encoder_omni"})
     if any(extra.key == "dit_variant" for extra in spec.extras):
         exclusions.discard("dit_variant")  # LoRA reads it too (Qwen-Image 2.1 Turbo samples with its own schedule)
     exclusions.update(key for key, _ in parameters if key.startswith("caching_") or key in {"cache_latents", "cache_text_encoder_outputs"})
@@ -2088,6 +2383,9 @@ def prepare_workflow(
     parameters = strip_path_parameters(parameters)  # quoted / padded paths (Explorer's "Copy as path")
     spec = get_spec(spec_key)
     param_dict, parameters = normalize_parameters(spec, parameters, validate_paths=validate_paths)
+    spec = task_spec(spec, param_dict)
+    if is_kandinsky_s2v(param_dict) and param_dict.get("caching_teo_low_vram"):
+        parameters = [*parameters, ("low_vram_text_encoding", True)]  # the training's sample prompts too
     python_cmd = python_cmd or sys.executable
     if validate_paths:
         os.makedirs(str(param_dict["output_dir"]), exist_ok=True)
@@ -2170,6 +2468,7 @@ def control_maps_command(spec: ImageArchSpec, param_dict: dict, *, python_cmd: s
 
 
 def create_dataset_config(spec: ImageArchSpec, param_dict: dict) -> tuple[str, list[str]]:
+    spec = task_spec(spec, param_dict)
     parent = strip_path_text(param_dict.get("parent_folder_path"))
     if not parent or not os.path.isdir(parent):
         raise ValueError(f"Dataset parent folder does not exist: {parent or '(empty)'}")
@@ -2214,6 +2513,12 @@ def create_dataset_config(spec: ImageArchSpec, param_dict: dict) -> tuple[str, l
             frame_sample=int(param_dict.get("frame_sample") or 1),
             max_frames=int(param_dict.get("max_frames") or 241),
         )
+        if is_kandinsky_s2v(param_dict):
+            images = [entry["image_directory"] for entry in config["datasets"] if "image_directory" in entry]
+            config["datasets"] = [entry for entry in config["datasets"] if "image_directory" not in entry]
+            if not config["datasets"]:
+                raise ValueError(f"Kandinsky S2V trains on videos with speech; {parent} has only images.")
+            messages.extend(f"[WARNING] Skipping {folder}: Kandinsky S2V trains on videos with speech, not images" for folder in images)
         path = os.path.join(save_dir, f"{spec.slug}_dataset_{datetime.now().strftime('%Y%m%d-%H%M%S')}.toml")
         save_dataset_config(config, path)
         valid, validation_messages = validate_dataset_config(path)
@@ -2630,6 +2935,8 @@ def _model_status_markdown(spec: ImageArchSpec, values: dict) -> str:
     rows = []
     for item in spec.model_paths:
         path = str(values.get(item.key) or "").strip()
+        if not item.required_for and not path:
+            continue  # another task's file (Kandinsky S2V's encoder)
         ok = bool(path) and os.path.exists(path)
         rows.append(f"{'✅' if ok else '⚠️'} **{item.label}** — {'found' if ok else 'not set / missing'}")
     hint = ""
@@ -3081,6 +3388,39 @@ def image_model_tab(spec_key: str, headless: bool = False, config: GUIConfig | d
             show_progress=False,
         )
 
+    if spec.key == "kandinsky6":
+        model_dir = os.path.normpath(os.path.join(scriptdir, "..", spec.model_folder))
+        recipe_keys = list(S2V_RECIPE)
+
+        def switch_kandinsky_task(task, current_dit, was_s2v):
+            s2v = task == "s2v"
+            dit = switch_kandinsky_dit(task, current_dit, model_dir)
+            recipe = S2V_RECIPE if s2v else {"scheduler_scale": 1.0, **{key: spec.defaults[key] for key in recipe_keys if key in spec.defaults}}
+            changes = [gr.update(value=recipe[key]) if s2v != was_s2v else gr.update() for key in recipe_keys]
+            return [gr.update() if dit is None else gr.update(value=dit), s2v] + changes
+
+        s2v_state = gr.State(value("task", "t2av") == "s2v")
+        # .input: a loaded preset keeps its own values
+        components["task"].input(
+            switch_kandinsky_task,
+            inputs=[components["task"], components["dit"], s2v_state],
+            outputs=[components["dit"], s2v_state] + [components[key] for key in recipe_keys],
+            show_progress=False,
+        )
+        components["task"].change(lambda task: task == "s2v", inputs=[components["task"]], outputs=[s2v_state], show_progress=False)
+
+    if spec.key == "anima":
+        model_dir = os.path.normpath(os.path.join(scriptdir, "..", spec.model_folder))
+
+        def switch_anima_variant(variant, current_dit):
+            dit = switch_anima_dit(variant, current_dit, model_dir)
+            return gr.update() if dit is None else gr.update(value=dit)
+
+        # .input: a loaded preset keeps its own file
+        components["model_variant"].input(
+            switch_anima_variant, inputs=[components["model_variant"], components["dit"]], outputs=[components["dit"]], show_progress=False
+        )
+
     if spec.key == "hidream_o1":
         model_dir = os.path.normpath(os.path.join(scriptdir, "..", spec.model_folder))
 
@@ -3224,6 +3564,10 @@ def moss_image_tab(headless: bool = False, config: GUIConfig | dict = {}):
 
 def fibo2_tab(headless: bool = False, config: GUIConfig | dict = {}):
     return image_model_tab("fibo2", headless=headless, config=config)
+
+
+def minimax_h3_image_tab(headless: bool = False, config: GUIConfig | dict = {}):
+    return image_model_tab("minimax_h3_image", headless=headless, config=config)
 
 
 def anima_tab(headless: bool = False, config: GUIConfig | dict = {}):

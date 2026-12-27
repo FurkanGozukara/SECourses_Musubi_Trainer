@@ -1117,7 +1117,7 @@ def test_whole_number_settings_follow_sd_scripts_argparse():
 
 
 # --------------------------------------------------------------------------------------------- Automagic on sd-scripts
-@pytest.mark.parametrize("optimizer", ["Automagic3", "Automagic4", "AutomagicEXPERIMENT"])
+@pytest.mark.parametrize("optimizer", ["Automagic3", "Automagic4", "Automagic5", "AutomagicEXPERIMENT"])
 def test_automagic_reaches_sd_scripts_as_its_musubi_class(tmp_path, optimizer):
     values = _values(tmp_path, "flux1_dev", "lora", optimizer_type=optimizer, max_grad_norm=0, gradient_accumulation_steps=1)
     assert kb.kohya_validation_problems("flux1_dev", values) == []
@@ -1131,6 +1131,19 @@ def test_automagic_reaches_sd_scripts_as_its_musubi_class(tmp_path, optimizer):
     values = _values(tmp_path, "flux1_dev", "lora", optimizer_type=optimizer, optimizer_args="fused=False weight_decay=0")
     _path, data = _runtime_toml(kb.train_kohya_model("flux1_dev", values, print_only=True))
     assert data["optimizer_args"] == ["fused=False", "weight_decay=0"]
+
+
+def test_automagic5_fine_tuning_on_sd_scripts(tmp_path):
+    """Its state is as large as a BF16 model: fine-tuning keeps on the GPU only what fits. The Adafactor-only fused modes
+    are refused / leave it non-fused."""
+    values = _values(tmp_path, "flux1_dev", "full", optimizer_type="Automagic5", optimizer_args="", fused_backward_pass=False,
+                     blockwise_fused_optimizers=False, max_grad_norm=0, gradient_accumulation_steps=1, lr_scheduler="constant", lr_warmup_steps=0)
+    assert kb.kohya_validation_problems("flux1_dev", values) == []
+    _path, data = _runtime_toml(kb.train_kohya_model("flux1_dev", values, print_only=True))
+    assert data["optimizer_args"] == ["fused=True", "offload_state='auto'"]
+    _path, data = _runtime_toml(kb.train_kohya_model("flux1_dev", dict(values, blockwise_fused_optimizers=True), print_only=True))
+    assert data["optimizer_args"][0] == "fused=False"
+    assert any("only with the Adafactor" in problem for problem in kb.kohya_validation_problems("flux1_dev", dict(values, fused_backward_pass=True)))
 
 
 def test_automagic_refuses_an_lr_warmup(tmp_path):
@@ -1155,7 +1168,7 @@ print("OPTIMIZER", type(optimizer).__module__, type(optimizer).__name__, optimiz
 
 
 @pytest.mark.skipif(not (kb.SD_SCRIPTS_DIR / "flux_train_network.py").is_file(), reason="sd-scripts not installed")
-@pytest.mark.parametrize("optimizer", ["Automagic3", "Automagic4", "AutomagicEXPERIMENT"])
+@pytest.mark.parametrize("optimizer", ["Automagic3", "Automagic4", "Automagic5", "AutomagicEXPERIMENT"])
 def test_sd_scripts_constructs_the_musubi_automagic(optimizer):
     """sd-scripts' own get_optimizer imports the class from musubi-tuner (installed in the same venv)."""
     args = {"optimizer_type": f"musubi_tuner.optimizers.{optimizer}", "optimizer_args": ["weight_decay=0.01", "fused=False"], "learning_rate": 1e-4,

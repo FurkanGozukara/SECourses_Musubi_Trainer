@@ -53,6 +53,9 @@ model_quantizer.verbose = "NORMAL"
 model_quantizer.output_mode = "Compact (hide progress bars)"
 model_quantizer.verbose_pinned = false
 model_quantizer.low_memory = true
+model_quantizer.chunk_budget = 4194304
+model_quantizer.oom_cpu_fallback = false
+model_quantizer.oom_fallback_simple = false
 model_quantizer.allow_requantize = false
 
 model_quantizer.preset = "INT8 ConvRot (Balanced / Native / Recommended)"

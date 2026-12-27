@@ -500,6 +500,11 @@ class LegacyMusubiBackend(Backend):
             changes["block_swap_h2d_only"] = False
             # full fine-tuning trains the dense BF16 weights: base quantization is rejected at Start
             changes.update({key: False for key in module.LTX2_BASE_QUANTIZATION_KEYS if key in values})
+        elif self.legacy.module.endswith("minimax_h3_lora_gui") and mode == FULL:
+            changes.update(module.MINIMAX_H3_FULL_RECIPE)
+            target = module.bf16_dit(str(values.get("dit") or "").strip())
+            if target is not None:
+                changes["dit"] = target
         elif self.legacy.module.endswith("modern_image_lora_gui"):
             spec = module.get_architecture(self.legacy.spec_key)
             maximum = spec.max_blocks_to_swap - 1 if mode == FULL and spec.is_ideogram else spec.max_blocks_to_swap
@@ -518,8 +523,7 @@ class LegacyMusubiBackend(Backend):
         try:
             if self.legacy.module.endswith("image_models_gui"):
                 spec = module.get_spec(self.legacy.spec_key)
-                result.update(module.architecture_defaults(spec, full_finetune=(mode == FULL)))
-                result.update({k: v for k, v in module._default_model_paths(spec).items() if v})
+                result.update(module.architecture_defaults(spec, full_finetune=(mode == FULL)))  # with the mode's model files
             elif self.legacy.module.endswith("modern_image_lora_gui"):
                 spec = module.get_architecture(self.legacy.spec_key)
                 result.update(module._architecture_defaults(spec))
