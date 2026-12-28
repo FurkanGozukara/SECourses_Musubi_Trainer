@@ -16,7 +16,7 @@ from .workspace import Workspace
 
 log = setup_logging()
 
-APP_VERSION = "V40 · Ideogram 4.6"
+APP_VERSION = "V41 · Anima 2.9B & H3 Image"
 
 
 def _hero() -> str:
@@ -179,11 +179,11 @@ def _unavailable_card(category: str) -> str:
 
 WHATS_NEW_HTML = """
 <div class="ud-whatsnew">
-  <h3>✨ V40 — Ideogram 4.6: LoRA, Edit and Fine-Tuning</h3>
+  <h3>✨ V41 — MiniMax H3 Image &amp; Edit, Anima 2.9B, Kandinsky S2V, Automagic5 &amp; W6A8</h3>
   <ul>
-    <li><b>🎨 Ideogram 4.6</b> — LoRA and full fine-tuning on Ideogram 4.6 dev, plus the <b>Ideogram 4.6 Edit</b> card for editing LoRAs with reference images, with measured presets from 6 to 32 GB (Edit from 8 GB, fine-tuning from 12 GB).</li>
-    <li><b>🐛 Ideogram 4</b> — the rotary position table stays in full precision; BF16 loading had rounded it.</li>
-    <li><b>⚡ ConvRot INT8</b> — trainings start faster: the kernels tune once per size group instead of for every caption length.</li>
+    <li><b>🎨 New models &amp; presets (510 total in 37 folders)</b> — <b>MiniMax H3 Image</b> &amp; <b>Edit</b>, <b>Anima 2.9B</b>, <b>Kandinsky S2V</b> speech-to-video, and <b>MiniMax H3</b> photo &amp; full fine-tuning presets (55 downloader bundles).</li>
+    <li><b>⚡ Automagic5 &amp; Model Quantizer</b> — new <b>Automagic5</b> adaptive optimizer (LoRA &amp; full fine-tuning), plus <b>W6A8</b> &amp; experimental <b>W4A4</b> quantization across 43 model profiles and 17 quality presets.</li>
+    <li><b>🛡️ Reliability fixes</b> — safer <code>.partial</code> checkpoint saves, exact single-GPU LoRA resume, Wan 2.2 ConvRot INT8 support, and LTX reload &amp; Kandinsky 6 cut-cache fixes.</li>
   </ul>
 </div>
 """
