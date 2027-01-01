@@ -667,3 +667,43 @@ Every LoRA save built the complete file a second time in memory, only for two me
 ### Regression check
 
 `musubi-tuner/tests/test_checkpoint_save.py`, `sd-scripts/tests/test_checkpoint_save.py`, `tests/test_partial_checkpoints.py`.
+
+---
+
+## Guardrail 41: A pause reaches every offloader of the model
+
+### Rule
+
+- Every object that holds block weights outside the modules (offloaders, rings) is an attribute of a module, or is listed in the `offloaders` of a controller that is one. A model that keeps them anywhere else extends `_held_objects` in `training/run_control.py`.
+
+### Why this exists
+
+Kandinsky S2V keeps its offloaders as `(blocks, offloader)` pairs in a controller. The pause looked only at direct attributes, so with H2D-only block swap it did not park the ring: after Resume the last visual block trained on with another block's weights, without an error.
+
+### Required implementation pattern
+
+`_held_objects` in `musubi-tuner/src/musubi_tuner/training/run_control.py`, used by the pause and by the resume.
+
+### Regression check
+
+`musubi-tuner/tests/test_live_block_swap.py::test_a_plain_pause_changes_no_step_of_any_model` (every model, every swap mode, GPU): the step after a pause equals the step without one.
+
+---
+
+## Guardrail 42: A ring slot is given away only after its block is finished
+
+### Rule
+
+- The H2D-only ring (`LoRAStreamOffloader`) learns in the blocks' full backward hooks that a slot is free. PyTorch fires them only for blocks that take and return plain tensors. A model whose blocks take dataclasses or other containers calls `mark_recompute(block_idx)` when the backward pass begins to recompute a block, before `wait_for_block`.
+
+### Why this exists
+
+LTX passes `TransformerArgs` dataclasses, so none of its hooks ever fired. A block loaded in the backward pass waited only for the event of the forward pass and could overwrite weights the GPU still used. It happens only when the GPU is far behind the CPU: on a tiny model with seven processes on one GPU, 1,074 of 4,900 steps had wrong gradients, all of them without an error. In two real LTX 2.3 runs on an otherwise idle RTX 5090 none of 508 loads came too early (the closest 29 ms after the block was finished).
+
+### Required implementation pattern
+
+`LoRAStreamOffloader.mark_recompute` in `musubi-tuner/src/musubi_tuner/modules/custom_offloading_utils.py`, called by `_wait_for_h2d_stream_block(recomputing)` in `ltx_2/model/transformer/transformer.py`.
+
+### Regression check
+
+`musubi-tuner/tests/test_live_block_swap.py::test_a_ring_slot_is_given_away_only_after_its_block_is_finished` (every model, GPU): each load of the backward pass waits for an event recorded in that backward pass. Add a new model to `CASES` there.

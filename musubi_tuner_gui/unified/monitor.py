@@ -50,10 +50,10 @@ def monitor_poll(seen):
 
 
 def run_control_send(args):
-    """Server function of the run-control buttons: ``args`` = [command, run id shown on the page]."""
+    """Server function of the run-control buttons: ``args`` = [command, run id shown on the page, Blocks to Swap box]."""
     try:
-        command, run_id = (list(args) + [None, None])[:2] if isinstance(args, (list, tuple)) else (None, None)
-        ok, message = RC.send_command(RUNNER.snapshot(), str(command or ""), str(run_id) if run_id else None)
+        command, run_id, blocks = (list(args) + [None, None, None])[:3] if isinstance(args, (list, tuple)) else (None, None, None)
+        ok, message = RC.send_command(RUNNER.snapshot(), str(command or ""), str(run_id) if run_id else None, blocks)
     except Exception as exc:  # never let a button break the monitor
         ok, message = False, f"Could not send the command: {exc}"
     return {"ok": ok, "message": message}
@@ -114,9 +114,11 @@ if (rcBox) rcBox.addEventListener('click', async (event) => {
   }
   rcConfirmUntil = 0;
   const panel = button.closest('.ud-rc');
+  const box = command === 'resume' && panel ? panel.querySelector('.ud-rc-blocks') : null;
+  const blocks = box ? (box.validity.badInput ? 'this text' : box.value) : null;  // the browser hides text that is no number
   button.disabled = true;
   try {
-    const reply = await server.run_control_send([command, panel ? panel.dataset.run : null]);
+    const reply = await server.run_control_send([command, panel ? panel.dataset.run : null, blocks]);
     rcMessage = (reply && reply.message) || '';
   } catch (error) {
     rcMessage = '⚠️ The command could not be sent';

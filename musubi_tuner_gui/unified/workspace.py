@@ -1808,6 +1808,7 @@ class Workspace:
                 # the live monitor's run control reads <output_dir>/<output_name>_run (unified/run_control.py)
                 "output_dir": str(values.get("output_dir") or ""),
                 "output_name": str(values.get("output_name") or ""),
+                "max_blocks_to_swap": getattr(backend.spec_map().get("blocks_to_swap"), "maximum", None),
             }
             try:
                 autosave = os.path.join(P.user_presets_root(), entry.key, f"_last_run_{mode}.toml")

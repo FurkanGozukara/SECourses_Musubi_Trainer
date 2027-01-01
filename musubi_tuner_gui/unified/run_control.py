@@ -8,6 +8,10 @@ premium sd-scripts' ``library/run_control.py``, both kohya-ss sd-scripts 0.13.0'
 ``status.json`` says it is running or paused, writes command files into ``commands/`` (a temporary name, then a rename,
 as kohya's ``run_control_cli.py``) and shows the trainer's answers from ``commands/done/``.
 
+Blocks to Swap of a paused run: a trainer that can change it says so in ``status.json`` (``block_swap``: the count in use,
+``changeable``, else the reason). The panel then has a number box beside Resume; another number goes into the command as
+``blocks_to_swap``. The trainer decides: a number it cannot use is an error answer and the training stays paused.
+
 Performance: the monitor polls once per second; this module stats a few files per poll, reads ``status.json`` only when
 it changed and ``loss.jsonl`` once per finished run (cached by size and time). Nothing here runs a Gradio event.
 """
@@ -196,14 +200,40 @@ def run_info(snapshot: dict) -> dict | None:
         "results": results,
         "pending": pending,
         "loss_log": status.get("loss_log") or {"enabled": True},
+        "block_swap": status.get("block_swap") if isinstance(status.get("block_swap"), dict) else None,
+        "max_blocks_to_swap": meta.get("max_blocks_to_swap"),
     }
 
 
 # ------------------------------------------------------------------------------------------------ commands
 
 
-def send_command(snapshot: dict, command: str, run_id: str | None = None) -> tuple[bool, str]:
-    """Write ``command`` for the running job. Refuses what the trainer would refuse right away."""
+def _new_blocks_to_swap(info: dict, value) -> tuple[int | None, str]:
+    """(the number for the command, problem). None: the box is empty or still shows the number in use."""
+    text = str(value if value is not None else "").strip()
+    if not text:
+        return None, ""
+    try:
+        number = float(text)
+        blocks = int(number)
+    except (ValueError, OverflowError):
+        blocks = number = None
+    if blocks is None or blocks != number or blocks < 0:
+        return None, f"Blocks to Swap must be a whole number of 0 or more, not {text}. The training is still paused."
+    swap = info.get("block_swap") or {}
+    if blocks == int(swap.get("blocks_to_swap") or 0):
+        return None, ""
+    if not swap.get("changeable"):
+        return None, f"Blocks to Swap cannot change in this run: {swap.get('reason') or 'its trainer does not support it'}."
+    maximum = info.get("max_blocks_to_swap")
+    if isinstance(maximum, (int, float)) and blocks > maximum:
+        return None, f"Blocks to Swap can be at most {int(maximum)} for this model, not {blocks}. The training is still paused."
+    return blocks, ""
+
+
+def send_command(snapshot: dict, command: str, run_id: str | None = None, blocks_to_swap=None) -> tuple[bool, str]:
+    """Write ``command`` for the running job. Refuses what the trainer would refuse right away. ``blocks_to_swap`` is what the
+    box beside Resume holds."""
     if command not in COMMANDS:
         return False, f"Unknown command: {command}"
     info = run_info(snapshot)
@@ -221,16 +251,26 @@ def send_command(snapshot: dict, command: str, run_id: str | None = None) -> tup
     if command == "sample" and not info["samples"]:
         return False, "This run has no sample prompts."
     label, content, _tip = COMMANDS[command]
+    content = dict(content)
+    if command == "resume":
+        blocks, problem = _new_blocks_to_swap(info, blocks_to_swap)
+        if problem:
+            return False, problem
+        if blocks is not None:
+            content["blocks_to_swap"] = blocks
+            label += f" with Blocks to Swap {blocks}"
     folder = os.path.join(info["run_dir"], COMMANDS_DIR)
     name = f"{time.time_ns()}_{command}.json"
     try:
         os.makedirs(folder, exist_ok=True)
         temporary = os.path.join(folder, name + ".tmp")  # the trainer reads *.json only: never a half-written file
         with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump(dict(content), handle)
+            json.dump(content, handle)
         os.replace(temporary, os.path.join(folder, name))
     except OSError as exc:
         return False, f"Could not write the command: {exc}"
+    if "blocks_to_swap" in content:
+        return True, f"{label}: sent, the model is being placed again."
     waits = " (runs when the training is resumed)" if paused and command not in ("resume", "stop", "pause") else ""
     return True, f"{label}: sent, runs after the current step{waits}."
 
@@ -353,6 +393,9 @@ def _result_line(record: dict) -> str:
             detail = f"GPU memory {before / 1024:.1f} → {after / 1024:.1f} GB allocated"
         elif result.get("paused_sec") is not None:
             detail = f"after {float(result['paused_sec']):.0f} s"
+            for key, name in (("block_swap", "Blocks to Swap"), ("gradient_checkpointing_skip_blocks", "Skip Checkpointing")):
+                if isinstance(result.get(key), dict):
+                    detail += f", {name} {result[key].get('from')} → {result[key].get('to')}"
         if result.get("warning"):
             detail += f" ({result['warning']})"
         return f'<li class="ud-rc-ok">✅ {_esc(label)}{_esc(when)}{": " + _esc(detail) if detail else ""}</li>'
@@ -380,12 +423,32 @@ def _hardest_html(items: list[dict]) -> str:
     )
 
 
+def _block_swap_html(info: dict) -> tuple[str, str]:
+    """(the number box beside Resume, the note of a run that cannot change its block swap) of a paused run."""
+    swap = info.get("block_swap")
+    if not swap:
+        return "", ""  # a trainer without the setting
+    current = int(swap.get("blocks_to_swap") or 0)
+    if not swap.get("changeable"):
+        reason = swap.get("reason") or "its trainer does not support it"
+        return "", f'<div class="ud-rc-dim">Blocks to Swap stays at {current} in this run: {_esc(reason)}</div>'
+    maximum = info.get("max_blocks_to_swap")
+    limit = f' max="{int(maximum)}"' if isinstance(maximum, (int, float)) else ""
+    tip = "Resume uses this number. More blocks: less GPU memory, slower steps. Fewer blocks: more GPU memory, faster steps."
+    return (
+        f'<label class="ud-rc-swap" title="{_esc(tip)}"><span>Blocks to Swap</span>'
+        f'<input type="number" class="ud-rc-blocks" min="0"{limit} step="1" value="{current}"></label>',
+        "",
+    )
+
+
 def render(info: dict | None) -> str:
     if info is None:
         return ""
     state = info["state"]
     paused = state == "paused"
     buttons = []
+    swap_note = ""
     if info["live"]:
         order = ["save", "sample", "save_state", "resume" if paused else "pause", "stop"]
         for command in order:
@@ -396,6 +459,10 @@ def render(info: dict | None) -> str:
             classes = "ud-rc-btn" + (" ud-rc-stop" if command == "stop" else "") + (" ud-rc-primary" if command == "resume" else "")
             disabled = ' disabled title="Runs only after Resume"' if waits else f' title="{_esc(tip)}"'
             buttons.append(f'<button type="button" class="{classes}" data-rc="{command}"{disabled}>{_esc(label)}</button>')
+            if command == "resume":
+                swap_box, swap_note = _block_swap_html(info)
+                if swap_box:
+                    buttons.append(swap_box)
     pending = info["pending"]
     head_bits = [f'<span class="ud-rc-state ud-rc-state-{_esc(state)}">{_esc(STATE_LABELS.get(state, state))}</span>']
     if info.get("step") is not None:
@@ -418,6 +485,7 @@ def render(info: dict | None) -> str:
         f'<div class="ud-rc-head"><span class="ud-rc-title">🎛️ Run control</span>{"".join(head_bits)}'
         '<span class="ud-rc-msg"></span></div>'
         + (f'<div class="ud-rc-btns">{"".join(buttons)}</div>' if buttons else "")
+        + swap_note
         + (f'<ul class="ud-rc-results">{results}</ul>' if results else "")
         + hardest
         + loss_note

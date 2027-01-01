@@ -84,6 +84,86 @@ def test_a_paused_job_offers_resume_and_holds_the_others(tmp_path):
     assert html.count("disabled") == 3 and "GPU memory freed" in html
 
 
+def _paused_with_swap(tmp_path, *, maximum=38, **block_swap):
+    output, run_dir = make_run(tmp_path, state="paused")
+    with open(run_dir / "status.json", encoding="utf-8") as handle:
+        status = json.load(handle)
+    status["block_swap"] = {"blocks_to_swap": 12, "changeable": True, "reason": None, **block_swap}
+    _write_json(str(run_dir / "status.json"), status)
+    snapshot = snapshot_for(output)
+    snapshot["meta"]["max_blocks_to_swap"] = maximum
+    return snapshot, run_dir
+
+
+def _commands(run_dir):
+    folder = run_dir / "commands"
+    return [json.loads((folder / name).read_text(encoding="utf-8")) for name in sorted(os.listdir(folder))] if folder.exists() else []
+
+
+def test_a_paused_job_can_resume_with_another_block_swap(tmp_path):
+    snapshot, run_dir = _paused_with_swap(tmp_path)
+    html = RC.panel(snapshot)[1]
+    assert buttons(html) == ["save", "sample", "save_state", "resume", "stop"] and html.count("disabled") == 3
+    assert '<input type="number" class="ud-rc-blocks" min="0" max="38" step="1" value="12">' in html
+    assert html.index('data-rc="resume"') < html.index("ud-rc-blocks") < html.index('data-rc="stop"')
+    ok, message = RC.send_command(snapshot, "resume", None, "20")
+    assert ok and "with Blocks to Swap 20" in message
+    assert _commands(run_dir) == [{"command": "resume", "blocks_to_swap": 20}]
+
+
+@pytest.mark.parametrize("value", [None, "", " ", "12", 12, "12.0"])
+def test_an_unchanged_block_swap_box_is_a_plain_resume(tmp_path, value):
+    snapshot, run_dir = _paused_with_swap(tmp_path)
+    assert RC.send_command(snapshot, "resume", None, value)[0]
+    assert _commands(run_dir) == [{"command": "resume"}]
+
+
+@pytest.mark.parametrize("value, problem", [("-1", "whole number"), ("2.5", "whole number"), ("this text", "whole number"),
+                                            ("nan", "whole number"), ("inf", "whole number"), ("39", "at most 38")])  # fmt: skip
+def test_a_number_that_cannot_be_used_is_not_sent(tmp_path, value, problem):
+    snapshot, run_dir = _paused_with_swap(tmp_path)
+    ok, message = RC.send_command(snapshot, "resume", None, value)
+    assert not ok and problem in message and "still paused" in message
+    assert _commands(run_dir) == []
+
+
+def test_the_block_swap_box_needs_a_trainer_that_can_change_it(tmp_path):
+    snapshot, run_dir = _paused_with_swap(tmp_path, changeable=False, reason="the model is split over <2> GPUs")
+    html = RC.panel(snapshot)[1]
+    assert "ud-rc-blocks" not in html and "stays at 12 in this run: the model is split over &lt;2&gt; GPUs" in html
+    ok, message = RC.send_command(snapshot, "resume", None, "20")
+    assert not ok and "split over <2> GPUs" in message and _commands(run_dir) == []
+    assert RC.send_command(snapshot, "resume", None, "12")[0]
+
+    output, _ = make_run(tmp_path / "older trainer", state="paused")  # writes no block_swap
+    html = RC.panel(snapshot_for(output))[1]
+    assert "Blocks to Swap" not in html and "resume" in buttons(html)
+
+
+def test_other_commands_never_carry_the_block_swap(tmp_path):
+    snapshot, run_dir = _paused_with_swap(tmp_path)
+    assert RC.send_command(snapshot, "stop", None, "20")[0]
+    assert _commands(run_dir) == [{"command": "stop", "save": True, "save_state": True}]
+
+
+def test_a_running_job_has_no_block_swap_box(tmp_path):
+    snapshot, run_dir = _paused_with_swap(tmp_path)
+    with open(run_dir / "status.json", encoding="utf-8") as handle:
+        status = json.load(handle)
+    _write_json(str(run_dir / "status.json"), {**status, "state": "running", "updated": 1})
+    assert "ud-rc-blocks" not in RC.panel(snapshot)[1]
+
+
+def test_a_changed_block_swap_is_shown_with_the_answer(tmp_path):
+    output, run_dir = make_run(tmp_path)
+    record = {
+        "run_id": "20261126-010000-1", "command": {"command": "resume", "blocks_to_swap": 20}, "status": "ok", "step": 12,
+        "result": {"paused_sec": 34.2, "block_swap": {"from": 0, "to": 20}, "gradient_checkpointing_skip_blocks": {"from": 9, "to": 0}},
+    }  # fmt: skip
+    _write_json(str(run_dir / "commands" / "done" / "1_resume.json"), record)
+    assert "after 34 s, Blocks to Swap 0 → 20, Skip Checkpointing 9 → 0" in RC.panel(snapshot_for(output))[1]
+
+
 def test_no_panel_without_run_control_files_or_for_an_older_run(tmp_path):
     assert RC.panel(snapshot_for(tmp_path / "nothing")) == ("", "")
     output, _ = make_run(tmp_path, started_at=time.time() - 3600)  # an earlier run in the same output folder
@@ -205,7 +285,7 @@ def test_the_monitor_sends_the_panel_only_when_it_changed(tmp_path, monkeypatch)
 
 def test_monitor_script_wires_the_buttons():
     script = monitor.MONITOR_JS
-    assert "server.run_control_send([command, panel ? panel.dataset.run : null])" in script
+    assert "server.run_control_send([command, panel ? panel.dataset.run : null, blocks])" in script
     assert "server.monitor_poll([refresh ? -1 : version, downloadVersion, logVersion, rcKey])" in script
     assert "rcConfirmUntil" in script  # Stop after saving asks a second click
 

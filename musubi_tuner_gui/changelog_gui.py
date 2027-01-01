@@ -4,6 +4,24 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V41.1 — 1 January 2027 — 🔁 Change Blocks to Swap While Training Is Paused",
+        """
+**🔁 Press ⏸️ Pause, type another number into Blocks to Swap beside ▶️ Resume, and the training continues with it: more blocks when VRAM runs high, fewer when there is room. Nothing restarts; step, optimizer and LoRA stay as they are.**
+
+- It works for LoRA / DoRA training of every musubi model, FLUX.1 and SDXL, with every swap type (normal, pinned memory, H2D-only), with and without Compile. You can start without block swap and add it later, or take it away again.
+- Measured in real trainings on an RTX 5090 (768 px, rank 16), changed while paused: FLUX.2 Klein 4B 16.1 GB without swap, 12.6 GB with 8 blocks, 11.1 GB with 13; Qwen-Image 2.1 16.0 GB without swap, 11.9 GB with 10 blocks, 4.2 GB with 29; FLUX.1 23.2 GB with 8 blocks, 11.8 GB with 30; SDXL 6.6 GB without swap, 2.8 GB with 60 blocks.
+- More blocks make steps slower, as at the start of a training. With Compile on, the first step after a change compiles again, which takes some seconds; SDXL continues without Compile after a change.
+- A number the model cannot use is refused with the reason, and the training stays paused with the old number. Typing nothing new resumes exactly as before.
+- Block swap and Skip Checkpointing exclude each other: swapping blocks turns Skip Checkpointing off, and going back to 0 blocks turns it on again.
+- Not for full fine-tuning, training on several GPUs, or a model that is compiled as a whole: their block swap is set at the start. The panel gives the reason when a run cannot change it.
+- From the command line: `sd-scripts/tools/run_control_cli.py resume --blocks_to_swap N`.
+
+**🐞 Fixed: Pause with H2D-only block swap on Kandinsky S2V.** After Resume the last swapped block continued with the weights of another block, without an error message. If you paused and resumed a Kandinsky S2V training with H2D-only block swap in V41, train that LoRA again. The shipped presets do not use H2D-only swap for this model, and other models were not affected.
+
+**🐞 Fixed: LTX 2.3 / 2.5 LoRA training with H2D-only block swap.** When the GPU fell far behind, for example with other programs on the same GPU, a swapped block could be loaded over weights that were still in use, and that step trained with wrong values. In 508 such loads of real LTX 2.3 trainings on an RTX 5090 it never happened, so LoRAs you already have are most likely fine; now it cannot happen on any GPU.
+""",
+    ),
+    (
         "V41 — 27 December 2026 — 🖼️ MiniMax H3 Image, 🎎 Anima 2.9B, 🗣️ Kandinsky S2V, H3 from photos & fine-tuning, 🧪 Automagic5, faster page",
         """
 **🆕 Four new model cards, 510 total presets across 37 folders, MiniMax H3 training from photos alone and full fine-tuning, the Automagic5 optimizer, a page that opens about four times faster, safer saving and exact resume, and fixes that change some results: please read "Results that change" below.**

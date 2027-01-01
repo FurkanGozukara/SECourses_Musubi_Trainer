@@ -93,7 +93,7 @@ Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Ima
 
 <!-- SECOURSES:END -->
 
-# SECourses Musubi Trainer V41 — Train LoRA, DoRA and Full Fine-Tunes of 39 Image, Video and Audio Models: Qwen Image, Wan 2.1 / 2.2, FLUX, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5, MiniMax H3 and MiniMax H3 Image
+# SECourses Musubi Trainer V41.1 — Train LoRA, DoRA and Full Fine-Tunes of 39 Image, Video and Audio Models: Qwen Image, Wan 2.1 / 2.2, FLUX, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5, MiniMax H3 and MiniMax H3 Image
 
 **One app for image, video and audio models. Every model trains LoRA and DoRA, and 24 of the 39 also train full fine-tunes (DreamBooth). It comes with 1-click installers, 510 ready presets across 37 folders, and trainings up to 53% faster than the stock trainer in our benchmark.**
 
@@ -139,7 +139,7 @@ Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Ima
 
 - **⚡ Skip Checkpointing on Last N Blocks (new setting, every model)** — with gradient checkpointing every block recomputes its forward pass in the backward pass; the last N blocks can now keep their activations instead: more VRAM, faster steps, exactly the same gradients (⚡ Memory & Speed, LoRA and Fine-Tuning, every musubi model plus FLUX.1 and SDXL; ported from kohya sd-scripts and extended to every model). Each skipped block costs about 0.2-1.6 GB and saves about 0.6-0.9 % of the step time on an RTX A6000; FLUX.2 Klein with Compile trained 3x faster with all 25 blocks skipped.
 - **📊 38 presets re-tuned with it** — every preset that trains without block swap and had VRAM to spare now skips as many blocks as keep it 1.5 GB under its tier, where that made it at least 3 % faster: for example Anima LoRA 24 / 32 GB 2.89 → 1.99 s/step (all 28 blocks, 20.8 GB), LTX 2.5 INT8 32 GB 6.73 → 5.27, LTX 2.3 32 GB 6.44 → 5.51, Z-Image Base 32 GB 2.63 → 2.17, MOSS-Image 32 GB 3.45 → 3.04, Klein 9B 32 GB 2.77 → 2.51, FLUX.3 Klein 24 GB 3.07 → 2.76, plus FIBO 2.0, FIBO 2.0 Edit, FLUX.3 Klein Edit, Klein 4B, Krea 2, MOSS-Image Edit and Mage-Flow tiers (the full list is in the app's Version History). The others stay exactly as they were.
-- **🎛️ Run control in the live monitor** — 💾 Save now, 🖼️ Sample now, 📦 Save state, ⏸️ Pause (frees the GPU memory without ending the training) / ▶️ Resume and ⏹️ Stop after saving, for the musubi trainers and FLUX.1 / SDXL LoRA (kohya sd-scripts 0.13.0's run control, ported; pause also works with H2D-only block swap). After a run the monitor lists the training images with the highest loss.
+- **🎛️ Run control in the live monitor** — 💾 Save now, 🖼️ Sample now, 📦 Save state, ⏸️ Pause (frees the GPU memory without ending the training) / ▶️ Resume (also with another Blocks to Swap number, new in V41.1) and ⏹️ Stop after saving, for the musubi trainers and FLUX.1 / SDXL LoRA (kohya sd-scripts 0.13.0's run control, ported; pause also works with H2D-only block swap). After a run the monitor lists the training images with the highest loss.
 - **📈 LoRA Post-Hoc EMA (new tool)** — averages the checkpoints of one training run into one LoRA, often steadier than any single checkpoint; the weights are shown before anything is written; Wan 2.2 high-noise files and Qwen-Image 2.1 ComfyUI copies are averaged too.
 - **🎎 Anima 2.9B preview** loads and trains (the block count is read from the file).
 - **🐛 Fixed:** Min / Max Timestep with the default "sigma" timestep sampling trained the mirrored range (875-1000 trained 1-125) and Logit Mean worked backwards; the shipped presets were not affected.
@@ -756,6 +756,7 @@ I am Dr. Furkan Gözükara (PhD in Computer Engineering) — SECourses is my ful
 
 The complete changelog from V1 (28 August 2025) on is built into the app — open the **Version History** tab and expand any release. Highlights:
 
+- **V41.1** — change Blocks to Swap while a LoRA training is paused; safer H2D-only block swap for LTX 2.3 / 2.5.
 - **V41** — MiniMax H3 Image and Edit, Anima 2.9B, Kandinsky S2V, MiniMax H3 from photos and with full fine-tuning, 510 total presets, Automagic5, safer saving, exact LoRA resume, faster page.
 - **V40** — Ideogram 4.6 with LoRA, editing LoRA and full fine-tuning.
 - **V39.3 / V39.4** — Model Merger for every model; Skip Checkpointing presets, run control, LoRA Post-Hoc EMA.
