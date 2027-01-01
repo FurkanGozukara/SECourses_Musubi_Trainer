@@ -1,7 +1,7 @@
 """Run control in the live monitor: buttons for a running training and the per-file losses of a finished one.
 
 Every unified run writes ``run_control = true`` into its runtime TOML (the musubi gate in ``backends.install_toml_type_gate``,
-the sd-scripts LoRA runs in ``kohya_backend``). A trainer whose loop supports it (the fork's ``training/run_control.py``,
+the sd-scripts runs in ``kohya_backend``). A trainer whose loop supports it (the fork's ``training/run_control.py``,
 premium sd-scripts' ``library/run_control.py``, both kohya-ss sd-scripts 0.13.0's format) then keeps
 ``<output_dir>/<output_name>_run/``: ``status.json`` (state, step, last outputs), ``manifest.json``, ``events.jsonl``,
 ``loss.jsonl`` (one line per training sample) and ``commands/``. The monitor shows the buttons only while such a run's
@@ -51,7 +51,7 @@ COMMANDS = {
     "save": ("💾 Save now", {"command": "save"}, "Save the LoRA / model now, named after the current step (<name>-step00001234). The training continues."),
     "sample": ("🖼️ Sample now", {"command": "sample"}, "Generate the sample prompts now with the current weights (file numbers from 100). The training continues."),
     "save_state": ("📦 Save state", {"command": "save_state"}, "Save the training state now (optimizer, step), for a later resume. The training continues."),
-    "pause": ("⏸️ Pause", {"command": "pause"}, "Move the base model to the CPU and wait: the GPU memory is free until you press Resume. The process stays."),
+    "pause": ("⏸️ Pause", {"command": "pause"}, "Move the model to RAM (in fine-tuning the optimizer's state too) and wait: the GPU memory is free until you press Resume. The process stays."),
     "resume": ("▶️ Resume", {"command": "resume"}, "Move the model back and continue exactly where the training paused."),
     "stop": (
         "⏹️ Stop after saving",

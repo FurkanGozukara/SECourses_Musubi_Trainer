@@ -309,10 +309,10 @@ def test_every_unified_musubi_run_asks_for_run_control(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("model", ["flux1_dev", "sdxl"])
-def test_kohya_lora_runs_ask_for_run_control_and_fine_tuning_does_not(tmp_path, model):
+def test_kohya_runs_ask_for_run_control(tmp_path, model):
     import test_kohya_backend as tkb
     from musubi_tuner_gui.unified import kohya_backend as kb
 
     _path, lora = tkb._runtime_toml(kb.train_kohya_model(model, tkb._values(tmp_path, model, "lora"), print_only=True))
     _path, full = tkb._runtime_toml(kb.train_kohya_model(model, tkb._values(tmp_path, model, "full"), print_only=True))
-    assert lora["run_control"] is True and "run_control" not in full
+    assert lora["run_control"] is True and full["run_control"] is True

@@ -2556,6 +2556,17 @@ def _validated_values(model_key: str, values: dict) -> tuple[dict, str, list[str
             errors.append("Fused Backward Pass needs Gradient Accumulation Steps = 1.")
         if flux and v.get("blockwise_fused_optimizers"):
             errors.append("Choose either Fused Backward Pass or Blockwise Fused Optimizers, not both.")
+    elif training_type == FULL and flux and swap > 0 and not v.get("blockwise_fused_optimizers"):
+        # flux_train.py leaves a swapped block's weights on the CPU and their gradients on the GPU: optimizer.step() fails
+        fused = False
+        if optimizer.casefold() in AUTOMAGIC_KOHYA_CLASSES:
+            _, arguments = _automagic_for_sd_scripts(optimizer, _split_key_value_args(v["optimizer_args"]), v)
+            fused = _argument_options(" ".join(arguments)).get("fused") in ("True", "1")
+        if not fused:
+            errors.append(
+                "FLUX.1 fine-tuning swaps blocks only with updates inside the backward pass: turn on Fused Backward Pass "
+                "(Adafactor) or Blockwise Fused Optimizers, or set Blocks to Swap to 0."
+            )
 
     # caching compatibility (sd-scripts asserts these after loading the models)
     cache_te = bool(v["cache_text_encoder_outputs"] or v["cache_text_encoder_outputs_to_disk"])
@@ -2809,8 +2820,8 @@ def _build_sd_scripts_config(model_key: str, v: dict, training_type: str) -> lis
     # console: plain log lines, without Rich's time / level / file:line columns and line wrapping, so the training
     # status panel reads checkpoint and sample lines exactly
     put("console_log_simple", True)
-    # run control (kohya 0.13.0, train_network.py LoRA scripts): status / loss files and the live monitor's commands
-    put("run_control", True, lora)
+    # run control (kohya 0.13.0): status / loss files and the live monitor's commands
+    put("run_control", True)
 
     # logging (normalised by SaveConfigFileToRun: no empty/root logging_dir, output_dir/logs when on)
     log_with = str(v["log_with"] or "").strip()

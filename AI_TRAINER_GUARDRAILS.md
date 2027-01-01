@@ -763,14 +763,56 @@ LTX's activation CPU offload moved each block's weights to the CPU at the end of
 
 ### Why this exists
 
-V41.1 brought the change of Blocks to Swap to LoRA training only, because most fine-tuning trainers had loops of their own without run control. A model that starts on a loop of its own repeats that gap.
+V41.1 brought the change of Blocks to Swap to LoRA training only, because most fine-tuning trainers had loops of their own without run control; V41.3 had to add it to each of them. A model that starts on a loop of its own repeats that gap.
 
 ### Required implementation pattern
 
-- Train on a loop that has run control (`training/training_loop.py`, `training/trainer_base.py`, `training/dense_trainer.py`) instead of writing a new one.
+- Train on a loop that has run control (`training/training_loop.py`, `training/trainer_base.py`, `training/dense_trainer.py`) instead of writing a new one. Where that is impossible, the loop uses `training/loop_control.py::LoopControl`. Fine-tuning also follows Guardrail 46.
 - The model follows the block swap contract that `training/live_block_swap.py` uses: `enable_block_swap`, `move_to_device_except_swap_blocks`, `prepare_block_swap_before_forward`, its offloaders as attributes of a module, and `mark_recompute` when its blocks take no plain tensors (Guardrail 42).
 - Whatever the trainer derives from the block count while it reads its arguments goes into `before_block_swap_placement`.
 
 ### Regression check
 
 Add the model to `CASES` in `musubi-tuner/tests/test_live_block_swap.py`, then pause a real training, change the count up, down and to 0, and compare its losses with a run that was not paused.
+
+---
+
+## Guardrail 46: Blocks that are trained take their optimizer state along
+
+### Rule
+
+- Block swap may exchange the memory of a trained weight (`.data`), never the Parameter object: the optimizer knows its weights by object.
+- After a pause or a change of Blocks to Swap every state tensor must be where the next update looks for it. Updates inside the backward pass (fused) find the weight on the GPU, so the state goes back to the device it had before the pause. Other updates find a swapped weight on the CPU, so the state follows its weight. State that the optimizer keeps in RAM stays there. Ask the trainer when it knows better (`updates_in_backward`: LTX with Fused Backward Pass and a Max Grad Norm updates after the backward pass).
+- A hook on a trainable ring looks the ring up when it runs; it never keeps the ring object of the start.
+- RAM: what an ended offloader held goes back to the system block by block, before the next block gets its new memory (`release_pinned_cache`). Deleting a pinned tensor is not enough, PyTorch keeps its memory for later pinned tensors.
+- An optimizer that stacks the state of several weights (Automagic5 `batch_updates`) ends its stacks before the state moves and does not group weights that are swapped: a group waits for all its weights, and swapped weights are never on the GPU together.
+
+### Why this exists
+
+Two of these were faults of their own. Automagic5 with `batch_updates=True`, fused updates and swapped blocks stopped with an error at the start of a training, long before any pause. And after a change that failed, step counters stayed on the wrong device. The first real change on LTX 2.3 (18 to 40 blocks, 1 January 2027) ran a computer with 60 GB of free RAM out of memory: every block of the ended ring was in RAM twice, about 16 GB more than the model needs. Small test models do not show this; `test_an_ended_ring_gives_its_ram_back_block_by_block` counts the pinned bytes.
+
+### Required implementation pattern
+
+`training/live_block_swap.py::_homes` / `_place_optimizer_state`, `training/run_control.py::offload_optimizer_for_pause`, `modules/custom_offloading_utils.py::TrainableRingParking`, `optimizers/factory.py::follow_block_swap`. A trainer with a loop of its own uses `training/loop_control.py::LoopControl`.
+
+### Regression check
+
+`musubi-tuner/tests/test_full_finetune_pause_and_swap.py` (every fine-tuning model and optimizer: the changed run learns what the unchanged one learns), `test_full_finetune_loop_commands.py` (the trainers' real loops) and `test_ltx2_full_finetune_run_control.py`. Add a new fine-tuning trainer there.
+
+---
+
+## Guardrail 47: With block swap a model has no single device
+
+### Rule
+
+- Sampling and training code never takes the device from `model.device` or from the first parameter of a model that can swap blocks: that parameter may belong to a part that waits on the CPU. Use the accelerator's device, or the device of a part that always stays on the GPU, such as the input embedding.
+- A part that training leaves on the CPU because it never runs (HiDream-O1's vision encoder in text-to-image training) goes to the GPU for a sample that needs it, and back afterwards, also when the sample fails.
+
+### Why this exists
+
+HiDream-O1's sampler used `model.device`. With block swap the unused vision encoder stays on the CPU and holds the first parameter, so every training sample stopped the training ("Expected all tensors to be on the same device"), with all 11 shipped presets that swap blocks. Measurements run without samples and never showed it; the first real fine-tuning with Sample now did (V41.3).
+
+### Regression check
+
+`musubi-tuner/tests/test_hidream_o1_visual_placement.py`. For a new model, draw a training sample from a preset that swaps blocks.
+

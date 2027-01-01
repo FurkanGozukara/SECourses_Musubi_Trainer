@@ -1146,6 +1146,25 @@ def test_automagic5_fine_tuning_on_sd_scripts(tmp_path):
     assert any("only with the Adafactor" in problem for problem in kb.kohya_validation_problems("flux1_dev", dict(values, fused_backward_pass=True)))
 
 
+@pytest.mark.parametrize("values, allowed", [
+    (dict(optimizer_type="Adafactor", fused_backward_pass=True), True),
+    (dict(optimizer_type="AdamW", blockwise_fused_optimizers=True), True),
+    (dict(optimizer_type="Automagic5", optimizer_args=""), True),  # the GUI adds fused=True
+    (dict(optimizer_type="Automagic5", optimizer_args="", max_grad_norm=1.0), False),  # fused=False
+    (dict(optimizer_type="Automagic5", optimizer_args="fused=False"), False),
+    (dict(optimizer_type="AdamW"), False),
+    (dict(optimizer_type="AdamW", blocks_to_swap=0), True),
+])
+def test_flux1_fine_tuning_swaps_blocks_only_with_fused_updates(tmp_path, values, allowed):
+    """flux_train.py stops at its first step otherwise: a swapped block's weights are on the CPU, their gradients on the GPU."""
+    base = dict(fused_backward_pass=False, blockwise_fused_optimizers=False, optimizer_args="", max_grad_norm=0, blocks_to_swap=10,
+                gradient_accumulation_steps=1, gradient_checkpointing_skip_blocks=0, lr_scheduler="constant", lr_warmup_steps=0)
+    problems = kb.kohya_validation_problems("flux1_dev", _values(tmp_path, "flux1_dev", "full", **{**base, **values}))
+    assert any("swaps blocks only" in problem for problem in problems) is not allowed
+    sdxl = kb.kohya_validation_problems("sdxl", _values(tmp_path, "sdxl", "full", optimizer_type="AdamW", blocks_to_swap=10, fused_backward_pass=False))
+    assert not any("swaps blocks only" in problem for problem in sdxl)
+
+
 def test_automagic_refuses_an_lr_warmup(tmp_path):
     values = _values(tmp_path, "sdxl", "lora", optimizer_type="Automagic3", lr_scheduler="constant_with_warmup", lr_warmup_steps=50)
     assert any("manages its own learning rate" in problem for problem in kb.kohya_validation_problems("sdxl", values))

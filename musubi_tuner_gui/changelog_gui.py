@@ -4,6 +4,24 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V41.3 — 1 January 2027 — ⏸️ Pause, Resume and Live Block Swap for Full Fine-Tuning",
+        """
+**⏸️ Full fine-tuning now has every button of the 🎛️ Run control panel: Save now, Sample now, Save state, Pause / Resume and Stop after saving. And as in LoRA training, you can type another number into Blocks to Swap beside ▶️ Resume and continue with it.**
+
+- **Every model the app can fine-tune**: FLUX.1, SDXL, FLUX.2 Dev and Klein, Qwen Image, Qwen-Image 2.1, Z-Image, Krea 2, Ideogram 4 / 4.6, HiDream-O1, MOSS-Image, FIBO 2.0, Anima, MiniMax H3 and H3 Image, LTX 2.3 / 2.5 and Kandinsky 6, also with the Trainable Block-Swap Ring.
+- **Pause frees the GPU**: the model and the optimizer's state wait in RAM, and PyTorch kept 0.1 to 0.5 GB of VRAM in our runs. Keep enough free RAM for both: about the size of the model file, and most for LTX 2.3 (a paused fine-tuning, and a change of its blocks, took up to 46 GB of RAM here).
+- **Measured at 768 px on an RTX 5090, changed while paused:** FLUX.2 Klein 4B 10.5 GB without swap, 7.7 GB with 6 blocks, 5.1 GB with 13; Qwen-Image 2.1 9.6 GB with 18 blocks, 4.8 GB with 30; Z-Image 10.4 GB with 10 blocks, 5.5 GB with 24; MOSS-Image 9.7 GB with 8 blocks, 5.3 GB with 30; Anima 4.6 GB without swap, 1.8 GB with 22 blocks; FLUX.1 15.5 GB with 18 blocks, 7.3 GB with 32; SDXL 5.2 GB with 50 blocks, 3.4 GB with 66; LTX 2.3 at 768x512 21.0 GB with 18 blocks, 15.0 GB with 30. (Memory of the training itself; Windows shows a little more.)
+- **The training stays the same**: runs with a sample, a save, four pauses and three changes had the losses of an unpaused run, and their final weights differ from it by less than 0.5 %, about as much as two unpaused runs differ from each other (SDXL repeats exactly; there it was 0.009 %). With Compile, a change can alter the order of the images in later epochs.
+- **When the number cannot change**, the panel says why: bitsandbytes optimizers (AdamW8bit and similar) unless they update during the backward pass, LTX without such updates or with Motion Attention Preservation, and training on several GPUs.
+
+**🐞 Fixed: HiDream-O1 training samples with block swap.** Every training sample stopped the training with an error about tensors on different devices. LoRA and fine-tuning presets that swap blocks can draw samples now.
+
+**🐞 Fixed: FLUX.1 fine-tuning with swapped blocks and a normal optimizer** stopped at the first step. The app now says before the start what to turn on: Fused Backward Pass, Blockwise Fused Optimizers, or an Automagic optimizer. The presets were not affected.
+
+**🐞 Fixed: Automagic5 with `batch_updates=True` and block swap** stopped fine-tuning with an error.
+""",
+    ),
+    (
         "V41.2 — 1 January 2027 — ⚡ SDXL With Compile, Faster LTX on 8 GB, 59 Swapped Blocks for Qwen Image",
         """
 **Three settings that stopped a training with an error, or that the app refused, now work. Nothing changes for trainings that already ran.**
@@ -23,7 +41,7 @@ CHANGELOG_ENTRIES = [
 - More blocks make steps slower, as at the start of a training. With Compile on, the first step after a change compiles again, which takes some seconds; SDXL continues without Compile after a change (until V41.2).
 - A number the model cannot use is refused with the reason, and the training stays paused with the old number. Typing nothing new resumes exactly as before.
 - Block swap and Skip Checkpointing exclude each other: swapping blocks turns Skip Checkpointing off, and going back to 0 blocks turns it on again.
-- Not for full fine-tuning, training on several GPUs, or a model that is compiled as a whole: their block swap is set at the start. The panel gives the reason when a run cannot change it.
+- Not for full fine-tuning (until V41.3), training on several GPUs, or a model that is compiled as a whole: their block swap is set at the start. The panel gives the reason when a run cannot change it.
 - From the command line: `sd-scripts/tools/run_control_cli.py resume --blocks_to_swap N`.
 
 **🐞 Fixed: Pause with H2D-only block swap on Kandinsky S2V.** After Resume the last swapped block continued with the weights of another block, without an error message. If you paused and resumed a Kandinsky S2V training with H2D-only block swap in V41, train that LoRA again. The shipped presets do not use H2D-only swap for this model, and other models were not affected.
