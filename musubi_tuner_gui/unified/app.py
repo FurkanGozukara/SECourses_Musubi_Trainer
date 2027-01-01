@@ -16,7 +16,7 @@ from .workspace import Workspace
 
 log = setup_logging()
 
-APP_VERSION = "V41.1 · Live Block Swap"
+APP_VERSION = "V41.2 · Live Block Swap"
 
 
 def _hero() -> str:
@@ -182,6 +182,7 @@ WHATS_NEW_HTML = """
   <h3>✨ V41 — MiniMax H3 Image &amp; Edit, Anima 2.9B, Kandinsky S2V, Automagic5 &amp; W6A8</h3>
   <ul>
     <li><b>🔁 New in V41.1: change Blocks to Swap while a training is paused</b> — press ⏸️ Pause, type another number beside ▶️ Resume, and the LoRA training continues with it: more blocks when VRAM runs high, fewer when there is room.</li>
+    <li><b>⚡ New in V41.2</b> — SDXL trains with Compile (DoRA 1.8x faster steps), LTX LoRA combines H2D-only block swap with activation CPU offload (our 8 GB LTX 2.3 preset trains twice as fast with it), and Qwen Image trains with 59 swapped blocks.</li>
     <li><b>🎨 New models &amp; presets (510 total in 37 folders)</b> — <b>MiniMax H3 Image</b> &amp; <b>Edit</b>, <b>Anima 2.9B</b>, <b>Kandinsky S2V</b> speech-to-video, and <b>MiniMax H3</b> photo &amp; full fine-tuning presets (55 downloader bundles).</li>
     <li><b>⚡ Automagic5 &amp; Model Quantizer</b> — new <b>Automagic5</b> adaptive optimizer (LoRA &amp; full fine-tuning), plus <b>W6A8</b> &amp; experimental <b>W4A4</b> quantization across 43 model profiles and 17 quality presets.</li>
     <li><b>🛡️ Reliability fixes</b> — safer <code>.partial</code> checkpoint saves, exact single-GPU LoRA resume, Wan 2.2 ConvRot INT8 support, and LTX reload &amp; Kandinsky 6 cut-cache fixes.</li>

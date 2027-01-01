@@ -123,6 +123,19 @@ def test_flux_network_uses_dora_and_keeps_the_scale_of_split_modules():
         lora_flux.create_network(1.0, 4, 4.0, None, [], unet, use_dora="True", dora_axis="output")
 
 
+def test_compiles_whole_without_gradients():
+    """Training samples, and the first forward of SDXL's reentrant checkpoints: torch could not trace the DoRA factor's
+    autograd Function under no_grad and ran such a layer in uncompiled pieces."""
+    for layer, x in ((nn.Linear(32, 32), torch.randn(2, 5, 32)), (nn.Conv2d(8, 8, 3, padding=1), torch.randn(2, 8, 6, 6))):
+        _wrap(lora_flux.LoRAModule, layer, 4, 2.0)
+        with_gradients = layer(x)
+        assert with_gradients.requires_grad
+        with torch.no_grad():
+            assert torch.equal(layer(x), with_gradients)
+            compiled = torch.compile(lambda value, layer=layer: layer(value), fullgraph=True, backend="eager")
+            torch.testing.assert_close(compiled(x), with_gradients.detach())
+
+
 def test_compiles_whole_inside_activation_checkpointing():
     """sd-scripts compiles blocks that checkpoint their forward: a DoRA forward that stored attributes would make
     Dynamo run such a block eagerly for good."""

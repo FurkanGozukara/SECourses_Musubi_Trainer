@@ -971,10 +971,8 @@ def _validate_ltx2_parameters(param_dict: dict, *, validate_paths: bool = True) 
             raise ValueError("block_swap_h2d_only requires blocks_to_swap > 0.")
         if not param_dict.get("gradient_checkpointing"):
             raise ValueError("block_swap_h2d_only requires gradient_checkpointing.")
-        # the backend rejects activation CPU offload at start-up (it moves streamed blocks to the CPU and corrupts the
-        # H2D ring); Sample With Offloading works, since the sampler rebuilds the ring after each of its moves
-        if param_dict.get("gradient_checkpointing_cpu_offload"):
-            raise ValueError("block_swap_h2d_only cannot be combined with activation CPU offload (gradient_checkpointing_cpu_offload): disable one of them.")
+        # activation CPU offload works with it in the LTX trainer (the blocks' weights stay where H2D-only puts them), as
+        # does Sample With Offloading (the sampler rebuilds the ring after each of its moves)
     if validate_paths:  # a run; a save keeps what was set (the unified Save refuses it first)
         checkpoint_skip.validate(param_dict, "ltx2")
 
@@ -2065,7 +2063,7 @@ def ltx2_lora_tab(headless=False, config: GUIConfig = {}):
                 gr.Checkbox(
                     label="H2D-only block swap",
                     value=get_value("block_swap_h2d_only"),
-                    info="LoRA only: the swapped base blocks stay frozen, so they are streamed to the GPU and never copied back (same VRAM, faster steps and samples). Needs block swap > 0 and gradient checkpointing; not with activation CPU offload.",
+                    info="LoRA only: the swapped base blocks stay frozen, so they are streamed to the GPU and never copied back (same VRAM, faster steps and samples). Needs block swap > 0 and gradient checkpointing.",
                 ),
             )
             block_swap_ring_size = reg(

@@ -93,7 +93,7 @@ Among others Qwen Image and its edit models, FLUX.1, FLUX.2, FLUX.3 Klein, Z-Ima
 
 <!-- SECOURSES:END -->
 
-# SECourses Musubi Trainer V41.1 — Train LoRA, DoRA and Full Fine-Tunes of 39 Image, Video and Audio Models: Qwen Image, Wan 2.1 / 2.2, FLUX, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5, MiniMax H3 and MiniMax H3 Image
+# SECourses Musubi Trainer V41.2 —  Train LoRA, DoRA and Full Fine-Tunes of 39 Image, Video and Audio Models: Qwen Image, Wan 2.1 / 2.2, FLUX, Z-Image, Ideogram 4 / 4.6, Krea 2, LTX 2.3 / 2.5, MiniMax H3 and MiniMax H3 Image
 
 **One app for image, video and audio models. Every model trains LoRA and DoRA, and 24 of the 39 also train full fine-tunes (DreamBooth). It comes with 1-click installers, 510 ready presets across 37 folders, and trainings up to 53% faster than the stock trainer in our benchmark.**
 
@@ -756,6 +756,7 @@ I am Dr. Furkan Gözükara (PhD in Computer Engineering) — SECourses is my ful
 
 The complete changelog from V1 (28 August 2025) on is built into the app — open the **Version History** tab and expand any release. Highlights:
 
+- **V41.2** — SDXL trains with Compile, LTX LoRA combines H2D-only block swap with activation CPU offload, Qwen Image trains with 59 swapped blocks.
 - **V41.1** — change Blocks to Swap while a LoRA training is paused; safer H2D-only block swap for LTX 2.3 / 2.5.
 - **V41** — MiniMax H3 Image and Edit, Anima 2.9B, Kandinsky S2V, MiniMax H3 from photos and with full fine-tuning, 510 total presets, Automagic5, safer saving, exact LoRA resume, faster page.
 - **V40** — Ideogram 4.6 with LoRA, editing LoRA and full fine-tuning.

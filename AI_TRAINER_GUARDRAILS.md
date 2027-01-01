@@ -173,15 +173,20 @@ A legacy HunyuanVideo `config.toml` (foreign `C:/Users/.../mp_rank_00_model_stat
 
 ---
 
-## Guardrail 9: Block-swap maximums leave two resident blocks
+## Guardrail 9: Block-swap maximums are numbers that were trained with
 
 ### Rule
 
-- A tab's `max_blocks_to_swap` for training is `num_blocks - 2`, even when the model's own assertion allows `num_blocks - 1`.
+- A new tab's `max_blocks_to_swap` is `num_blocks - 2`. `num_blocks - 1` is allowed only for a model that is in `ONE_RESIDENT` of `musubi-tuner/tests/test_live_block_swap.py` and trained with it for real (Qwen Image: 59 of 60).
+- A backward hook of a block swap gives away the place of a block that is *finished*. With one block on the GPU that is the block of the hook itself, not the one before it.
 
 ### Why this exists
 
-Qwen-Image 2.1 (32 blocks) accepted 31 swapped blocks, then crashed in the backward recompute of a full fine-tune ("mat2 is on cpu"). HiDream-O1 (36 decoder layers) had the same `num_blocks - 1` ceiling. Both GUI specs now stop at 30 / 34.
+Qwen Image (59 of 60 blocks) and Qwen-Image 2.1 (31 of 32) accepted `num_blocks - 1` and crashed in the backward recompute ("mat2 is on cpu"), as did Wan and HiDream-O1 in tests: `ModelOffloader` loaded a block in that block's own backward hook, after its recompute had needed it. Since V41.2 `_create_backward_hook_for_one_resident_block` evicts the finished block and loads the next one. It runs only when exactly one block stays on the GPU; every other count keeps its hooks.
+
+### Regression check
+
+`test_all_blocks_but_one_can_be_swapped`, `test_samples_between_steps_with_one_block_on_the_gpu`, `test_a_lora_on_the_last_blocks_only` (a block whose input has no gradient fires its hook *before* its backward pass) and `test_trained_blocks_with_one_block_on_the_gpu`, all in `musubi-tuner/tests/test_live_block_swap.py` (GPU).
 
 ---
 
@@ -707,3 +712,65 @@ LTX passes `TransformerArgs` dataclasses, so none of its hooks ever fired. A blo
 ### Regression check
 
 `musubi-tuner/tests/test_live_block_swap.py::test_a_ring_slot_is_given_away_only_after_its_block_is_finished` (every model, GPU): each load of the backward pass waits for an event recorded in that backward pass. Add a new model to `CASES` there.
+
+---
+
+## Guardrail 43: Compile what the model calls, and count the versions torch has to keep
+
+### Rule
+
+- `torch.compile` never wraps a container that the model's forward iterates over (`for layer in module`): compile the layers, or the method inside their gradient checkpoint.
+- torch keeps 8 compiled versions per code object. Layers of several shapes that share one class need a code object per shape; raising the limit in the training script does not help, because torch's settings belong to one thread and a checkpointed layer is recomputed in autograd's.
+- An `autograd.Function` that takes a non-tensor object cannot be traced under `no_grad`. Give the no-gradient case its own branch with the same arithmetic.
+- Test compiled training with `compile_fullgraph=True` and the real LoRA / DoRA network. A test adapter that binds `functools.partial` objects makes torch compile every layer anew and hides or invents problems.
+
+### Why this exists
+
+SDXL with Compile and without block swap stopped at its first step ("'OptimizedModule' object is not iterable"): the U-Net's `input_blocks` and `output_blocks` are ModuleLists of ModuleLists, and its middle block was never compiled at all. The first repair, all 87 layers on the class's own `forward_body`, hit the limit of 8 versions; one code object per layer took 151 s for the first step. DoRA under SDXL's reentrant checkpoints (first forward without gradients) fell back to uncompiled pieces until `lora_shared.dora_input_factor` got its no-gradient branch.
+
+### Required implementation pattern
+
+`compile_sdxl_unet` / `uncompile_sdxl_unet` in `sd-scripts/library/compile_utils.py`, used by `sdxl_train_network.py`, `sdxl_train.py` and `library/live_block_swap.py`.
+
+### Regression check
+
+`sd-scripts/tests/test_live_block_swap.py::test_compiled_sdxl_trains_as_the_uncompiled_one` (LoRA and DoRA, GPU) and `tests/test_kohya_dora.py::test_compiles_whole_without_gradients`.
+
+---
+
+## Guardrail 44: An offload never moves weights that a block swap has placed
+
+### Rule
+
+- With H2D-only block swap nothing but the ring moves a block's weights. An activation CPU offload moves activations only; a model whose offload also moves weights keeps the combination refused (`BlockSwapConfig.from_args`).
+- A model that supports the combination says so with `h2d_only_allows_activation_offload = True`, and every caller of `from_args` that trains it passes `model=`.
+
+### Why this exists
+
+LTX's activation CPU offload moved each block's weights to the CPU at the end of its forward and left the activations on the GPU. With H2D-only that broke the ring and the blocks that stay on the GPU, so the app and the trainer refused the pair. Since V41.2 its blocks carry `offload_keeps_weights` under H2D-only: the weights stay, and the inputs the blocks keep for the backward pass wait in RAM.
+
+### Regression check
+
+`musubi-tuner/tests/test_live_block_swap.py::test_ltx_h2d_only_with_activation_offload_moves_activations_and_no_weights` and `::test_ltx_changes_as_its_own_trainer_runs_it` (GPU); `musubi-tuner/tests/test_ltx2_h2d_block_swap.py` for the flag around sampling.
+
+---
+
+## Guardrail 45: Every new model can pause, resume and change Blocks to Swap
+
+### Rule
+
+- A new model ships with Pause / Resume and with the change of Blocks to Swap while it is paused, for LoRA and for full fine-tuning (user order, 1 January 2027). A training type that cannot do it says why in `status.json` (`block_swap.reason`), and the reason goes into the changelog.
+
+### Why this exists
+
+V41.1 brought the change of Blocks to Swap to LoRA training only, because most fine-tuning trainers had loops of their own without run control. A model that starts on a loop of its own repeats that gap.
+
+### Required implementation pattern
+
+- Train on a loop that has run control (`training/training_loop.py`, `training/trainer_base.py`, `training/dense_trainer.py`) instead of writing a new one.
+- The model follows the block swap contract that `training/live_block_swap.py` uses: `enable_block_swap`, `move_to_device_except_swap_blocks`, `prepare_block_swap_before_forward`, its offloaders as attributes of a module, and `mark_recompute` when its blocks take no plain tensors (Guardrail 42).
+- Whatever the trainer derives from the block count while it reads its arguments goes into `before_block_swap_placement`.
+
+### Regression check
+
+Add the model to `CASES` in `musubi-tuner/tests/test_live_block_swap.py`, then pause a real training, change the count up, down and to 0, and compare its losses with a run that was not paused.

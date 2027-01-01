@@ -4,13 +4,23 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
-        "V41.1 — 1 January 2027 — 🔁 Change Blocks to Swap While Training Is Paused",
+        "V41.2 — 1 January 2027 — ⚡ SDXL With Compile, Faster LTX on 8 GB, 59 Swapped Blocks for Qwen Image",
+        """
+**Three settings that stopped a training with an error, or that the app refused, now work. Nothing changes for trainings that already ran.**
+
+- **⚡ SDXL with Compile and without block swap**: LoRA, DoRA and full fine-tuning stopped at the first step. Now they train, with the same losses as without Compile. Measured at 1024 px on an RTX 5090: DoRA (rank 16) 1.12 instead of 2.02 s/step, LoRA (rank 16) 0.67 instead of 0.85 s/step, full fine-tuning 0.81 instead of 0.84 s/step, at about the same VRAM. The first step compiles, which took from 10 seconds to over a minute. With block swap SDXL trains without Compile; changed to 0 blocks while paused, it compiles again.
+- **🎬 LTX 2.3 / 2.5 LoRA: H2D-only block swap together with Checkpointing CPU offload.** The app refused this pair. Our 8 GB LTX 2.3 LoRA preset (42 swapped blocks with activation offload) trained at 4.8 instead of 9.5 to 9.8 s/step on an RTX 5090 after turning on H2D-only block swap, with 5.9 GB either way. The presets are unchanged, so turn it on yourself to use it.
+- **🐉 Qwen Image: 59 swapped blocks.** The slider allowed 59 of the 60 blocks, but a training with normal block swap stopped at the first step. Now it trains: 5.5 GB at 10.0 s/step, against 5.8 GB at 9.0 s/step with 58 blocks (768 px, 6 GB preset, RTX 5090).
+""",
+    ),
+    (
+        "V41.1  — 1 January 2027 — 🔁 Change Blocks to Swap While Training Is Paused",
         """
 **🔁 Press ⏸️ Pause, type another number into Blocks to Swap beside ▶️ Resume, and the training continues with it: more blocks when VRAM runs high, fewer when there is room. Nothing restarts; step, optimizer and LoRA stay as they are.**
 
 - It works for LoRA / DoRA training of every musubi model, FLUX.1 and SDXL, with every swap type (normal, pinned memory, H2D-only), with and without Compile. You can start without block swap and add it later, or take it away again.
 - Measured in real trainings on an RTX 5090 (768 px, rank 16), changed while paused: FLUX.2 Klein 4B 16.1 GB without swap, 12.6 GB with 8 blocks, 11.1 GB with 13; Qwen-Image 2.1 16.0 GB without swap, 11.9 GB with 10 blocks, 4.2 GB with 29; FLUX.1 23.2 GB with 8 blocks, 11.8 GB with 30; SDXL 6.6 GB without swap, 2.8 GB with 60 blocks.
-- More blocks make steps slower, as at the start of a training. With Compile on, the first step after a change compiles again, which takes some seconds; SDXL continues without Compile after a change.
+- More blocks make steps slower, as at the start of a training. With Compile on, the first step after a change compiles again, which takes some seconds; SDXL continues without Compile after a change (until V41.2).
 - A number the model cannot use is refused with the reason, and the training stays paused with the old number. Typing nothing new resumes exactly as before.
 - Block swap and Skip Checkpointing exclude each other: swapping blocks turns Skip Checkpointing off, and going back to 0 blocks turns it on again.
 - Not for full fine-tuning, training on several GPUs, or a model that is compiled as a whole: their block swap is set at the start. The panel gives the reason when a run cannot change it.
