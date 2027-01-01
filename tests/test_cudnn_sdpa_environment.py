@@ -36,3 +36,12 @@ def test_musubi_tuner_import_sets_the_cudnn_sdpa_default_for_direct_script_runs(
     # scripts started without the GUI (accelerate launch, CLI) import the package before their first SDPA call
     assert _value_after_import(None) == "1"
     assert _value_after_import("0") == "0"
+
+
+def test_training_environment_gives_freed_ram_back_on_windows(monkeypatch):
+    # torch's CPU allocator on Windows (mimalloc) kept the RAM of freed tensors until a later allocation cleared it
+    monkeypatch.delenv("MIMALLOC_PURGE_DELAY", raising=False)
+    assert setup_environment().get("MIMALLOC_PURGE_DELAY") == ("0" if os.name == "nt" else None)
+
+    monkeypatch.setenv("MIMALLOC_PURGE_DELAY", "10")  # the user's own value stays
+    assert setup_environment()["MIMALLOC_PURGE_DELAY"] == "10"

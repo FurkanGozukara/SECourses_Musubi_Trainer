@@ -643,15 +643,15 @@ The schema maps settings by position. While it lacked two new Wan settings, ever
 
 ### Why this exists
 
-The `trainer_base` loop knew a position only from the fine-tuning trainers. Resumed LoRA runs loaded weights and optimizer but started at step 0, trained the full number of steps again and numbered their files from 1 again. The extended loop kept the step but shuffled the half finished epoch anew: of 12 images 2 came twice and 2 never.
+The `trainer_base` loop knew a position only from the fine-tuning trainers. Resumed LoRA runs loaded weights and optimizer but started at step 0, trained the full number of steps again and numbered their files from 1 again. The extended loop kept the step but shuffled the half finished epoch anew: of 12 images 2 came twice and 2 never. Until V41.4 the fine-tuning loops of Qwen Image, Qwen-Image 2.1, Z-Image and HiDream-O1, which have code of their own, still started at step 0 and trained all their steps again.
 
 ### Required implementation pattern
 
-`musubi-tuner/src/musubi_tuner/training/resume_position.py`, used by `trainer_base.py` and the extended `training_loop.py`.
+`musubi-tuner/src/musubi_tuner/training/resume_position.py`, used by `trainer_base.py` and the extended `training_loop.py`. A loop with code of its own uses its `load_state` and `LoopPosition`: a `ResumableRandomSampler` in the data loader, `position.batches(epoch)`, `position.after_step(epoch, step)` after each optimizer step and `**position.record()` in every function that saves a state, the run control's `save_state` too.
 
 ### Regression check
 
-`musubi-tuner/tests/test_trainer_base_resume.py`.
+`musubi-tuner/tests/test_trainer_base_resume.py`; `musubi-tuner/tests/test_full_finetune_loop_commands.py` (every fine-tuning loop: states of a step, an epoch, a command, a stop and the end, without a seed, with accumulation, and states without a position).
 
 ---
 
@@ -816,3 +816,24 @@ HiDream-O1's sampler used `model.device`. With block swap the unused vision enco
 
 `musubi-tuner/tests/test_hidream_o1_visual_placement.py`. For a new model, draw a training sample from a preset that swaps blocks.
 
+---
+
+## Guardrail 48: A pause that does not fit into RAM changes nothing
+
+### Rule
+
+- A training pauses through `run_control.offload_for_pause`. It compares the bytes it will move with the free memory before anything moves, and puts everything back when the move fails on the way. The refusal is an error answer with both numbers, and the training goes on.
+
+### Why this exists
+
+A pause moves the model from the GPU to RAM, and for fine-tuning the optimizer's state as well. Nothing looked at the free memory first. On Linux the system ends the process when RAM runs out, and in a container (RunPod) that happens at the container's own limit, which `/proc/meminfo` does not show. Pressing Pause could then cost the whole training since its last saved state.
+
+### Required implementation pattern
+
+`memory_for_pause`, `free_memory_for_pause` and `offload_for_pause` in `musubi-tuner/src/musubi_tuner/training/run_control.py` and `sd-scripts/library/run_control.py`. Count only what moves: the blocks in an H2D-only or trainable ring are in RAM already. Compare with what the system can really give (Windows with the page file, Linux with swap, a container's limit), so that a pause that used to work is not refused.
+
+On Windows `common_gui.setup_environment` sets `MIMALLOC_PURGE_DELAY=0` (a value the user set stays): torch's CPU allocator kept the RAM of freed tensors until a later allocation cleared it, so after the first step with pinned block swap the unpinned copies of the swapped blocks stayed (FLUX.2 Klein 4B fine-tuning with 12 blocks: 19.5 instead of 17.0 GB, the same 2.8 s/step).
+
+### Regression check
+
+Every pause in `test_live_block_swap.py`, `test_full_finetune_pause_and_swap.py` (fork) and `test_full_finetune_run_control.py` (sd-scripts) compares the counted bytes with the moved ones; `test_a_pause_without_memory_leaves_the_training_as_it_was`, `test_a_pause_that_does_not_fit_into_ram_is_refused_and_the_training_goes_on`; `tests/test_cudnn_sdpa_environment.py::test_training_environment_gives_freed_ram_back_on_windows`.

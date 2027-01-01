@@ -4,6 +4,24 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V41.4 — 1 January 2027 — 🔁 Resumed Fine-Tuning Continues Where It Stopped, Safer Pause",
+        """
+**🐞 Fixed: resuming a full fine-tuning of Qwen Image, Qwen-Image 2.1, Z-Image or HiDream-O1.** Started again from a saved training state, these four loaded the weights and the optimizer but counted from step 0, so they trained all their steps once more on top of the finished ones. Now they continue at the step, epoch and image where the state was saved, as LoRA training and the fine-tuning of every other model already did.
+
+- If you resumed one of these fine-tunings in an earlier version, it trained longer than you had set. Compare its checkpoints with samples before you use the last one.
+- States saved by earlier versions continue at their step too, with a new order of the images.
+- To train a finished run further, set higher Max Epochs (or Max Steps) than it had. With the same number there is nothing left to train.
+
+**⏸️ Pause checks the free memory first.** A pause moves the model from the GPU to RAM, in fine-tuning the optimizer's state too. When that does not fit, the system could end the training, above all on rented machines with a memory limit (RunPod). Now the Run control panel shows how much is needed and how much is free, and the training simply goes on. You can close other programs and press Pause again, or use Stop after saving and resume later.
+
+**💾 Less RAM on Windows with block swap and pinned memory.** RAM that the training no longer needs now goes back to Windows at once. FLUX.2 Klein 4B fine-tuning with 12 swapped blocks used 17.0 GB instead of 19.5 GB, at the same speed.
+
+**📉 Right average loss after a resume.** When a fine-tuning was resumed in the middle of an epoch, the average loss in the progress bar was too low until that epoch ended, because the steps before the resume were counted as 0. The training itself was not affected.
+
+**✅ Tested with the real models.** Fine-tunings of Qwen Image, Qwen-Image 2.1, Z-Image, HiDream-O1, Krea 2, FIBO 2.0 and FLUX.2 Klein 4B were stopped, resumed and trained exactly the steps that were left.
+""",
+    ),
+    (
         "V41.3 — 1 January 2027 — ⏸️ Pause, Resume and Live Block Swap for Full Fine-Tuning",
         """
 **⏸️ Full fine-tuning now has every button of the 🎛️ Run control panel: Save now, Sample now, Save state, Pause / Resume and Stop after saving. And as in LoRA training, you can type another number into Blocks to Swap beside ▶️ Resume and continue with it.**

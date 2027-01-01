@@ -3004,6 +3004,9 @@ def setup_environment(
 
     if os.name == "nt":
         env["XFORMERS_FORCE_DISABLE_TRITON"] = "1"
+        # torch's allocator for the CPU (mimalloc, on Windows) keeps freed memory until a later allocation clears it: after
+        # the first step with pinned block swap the unpinned copy of every swapped block stayed in RAM
+        env.setdefault("MIMALLOC_PURGE_DELAY", "0")
 
     if compile_requested:
         status = ensure_compile_environment(
