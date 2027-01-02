@@ -177,6 +177,34 @@ def test_sample_prompt_defaults_follow_spec_flags(tmp_path):
     assert lines[1].count("--w") == 1
 
 
+@pytest.mark.parametrize("disable_prompt_enhancement", [False, True])
+@pytest.mark.parametrize("model, settings, options, error", [
+    ("mage_flow", {"is_edit": True}, "", "has 0 reference images"),
+    ("mage_flow", {"is_edit": True}, "--ci a.png --ci b.png --ci c.png", None),
+    ("mage_flow", {"is_edit": True}, "--ci a.png --ci b.png --ci c.png --ci d.png", "has 4 reference images"),
+    ("mage_flow", {}, "", None),
+    ("mage_flow", {}, "--ci a.png", "only Mage-Flow-Edit"),
+    ("kandinsky6", {"task": "s2v"}, "", None),
+    ("kandinsky6", {"task": "s2v"}, "--i a.png --ra b.wav", None),
+    ("kandinsky6", {"task": "s2v"}, "--i a.png", "needs both"),
+    ("kandinsky6", {"task": "s2v"}, "--ra b.wav", "needs both"),
+    ("kandinsky6", {"task": "t2av"}, "--i a.png", None),
+    ("kandinsky6", {"task": "t2av"}, "--ref a.png", "only Task r2av"),
+    ("kandinsky6", {"task": "r2av"}, "--ref a.png --ref b.png", None),
+    ("kandinsky6", {"task": "r2av"}, "--ref a.png --i b.png", "only one of them"),
+    ("qwen_image_21", {}, "--ci a.png", None),
+])
+def test_sample_prompt_references_are_checked_before_the_caching(tmp_path, model, settings, options, error, disable_prompt_enhancement):
+    prompts = tmp_path / "prompts.txt"
+    prompts.write_text(f"# --ci --ref x --i y\n\na cat {options} --d 7\n", encoding="utf-8")
+    params = _parameters(model, tmp_path, sample_prompts=str(prompts), disable_prompt_enhancement=disable_prompt_enhancement, **settings)
+    if error is None:
+        m.enhance_sample_prompts(m.get_spec(model), dict(params), params)
+    else:
+        with pytest.raises(ValueError, match=f"^Line 3 of the sample prompts file .*{error}"):
+            m.enhance_sample_prompts(m.get_spec(model), dict(params), params)
+
+
 def test_shipped_presets_are_read_only(tmp_path, monkeypatch):
     monkeypatch.setenv("MUSUBI_PRESETS_DIR", str(tmp_path))
     preset = tmp_path / "Qwen_Image_2.1_Training_Configs" / "LoRA_Training" / "8_GB_GPUs_6.4_GB_rank_32.toml"

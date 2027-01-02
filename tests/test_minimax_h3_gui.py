@@ -557,3 +557,13 @@ def test_images_only_presets_are_never_pre_selected_over_clip_presets(tmp_path):
     entries = preset_library.list_presets([str(tmp_path / "MiniMax_H3_Training_Configs")])
     assert len(entries) == 2
     assert preset_library.default_preset(entries, 12).path.endswith("Quality_4.toml")
+
+
+@pytest.mark.parametrize("disable_prompt_enhancement", [False, True])
+@pytest.mark.parametrize("options, named", [("--g 4", "--g"), ("--l 3.5 --n blurry", "--l, --n"), ("--w 768 --n", "--n"), ("--cn clip.mp4", "--cn")])
+def test_sample_prompts_with_options_h3_refuses_stop_before_the_caching(tmp_path, options, named, disable_prompt_enhancement):
+    prompts = tmp_path / "prompts.txt"
+    prompts.write_text(f"# guidance: --g 4\na man reads --d 7\na man walks {options}\n", encoding="utf-8")
+    parameters = _base_parameters(tmp_path, sample_prompts=str(prompts), disable_prompt_enhancement=disable_prompt_enhancement)
+    with pytest.raises(ValueError, match=rf"^Line 3 of the sample prompts file uses {named}\. "):
+        _enhance_sample_prompts(dict(parameters), parameters)

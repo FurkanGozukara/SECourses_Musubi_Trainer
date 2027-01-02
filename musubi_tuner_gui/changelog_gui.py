@@ -4,6 +4,19 @@ import gradio as gr
 # Newest first. The newest entry is rendered open by default.
 CHANGELOG_ENTRIES = [
     (
+        "V41.5 — 2 January 2027 — 📝 Sample Prompts Checked at Start, Every Large Model Tested",
+        """
+**📝 A sample prompt the model cannot use is reported when you press Start.** Before, the training stopped with an error only after all images and captions were cached. The message names the line and says what to change.
+
+- **MiniMax H3**: samples have no guidance, no negative prompt and no control video, so a line cannot contain `--g`, `--l`, `--n` or `--cn`. This happened with prompt files written for another model.
+- **Mage-Flow**: an edit prompt needs one to three reference images (`--ci`), a normal prompt cannot have one.
+- **Kandinsky S2V**: an image (`--i`) and a speech file (`--ra`) belong together. Leave out both to use those of the first training clip.
+- **Kandinsky 6**: a reference (`--ref`) needs Task r2av.
+
+**✅ Pause, Resume and Blocks to Swap tested with the large models too.** Full fine-tunings of Krea 2, FIBO 2.0, Qwen Image, Kandinsky 6, Ideogram 4.6, MiniMax H3, MiniMax H3 Image, LTX 2.5 and FLUX.2 Dev drew samples, saved, paused three times and went on with another number of swapped blocks each time. All of them except FLUX.2 Dev were also stopped, resumed from the saved state and trained exactly the steps that were left. Their final weights differ from an undisturbed training by 0.1 to 0.4 %, about as much as two identical trainings differ from each other. For FLUX.2 Dev we made only the run with the pauses, which finished without errors and with clean samples.
+""",
+    ),
+    (
         "V41.4 — 1 January 2027 — 🔁 Resumed Fine-Tuning Continues Where It Stopped, Safer Pause",
         """
 **🐞 Fixed: resuming a full fine-tuning of Qwen Image, Qwen-Image 2.1, Z-Image or HiDream-O1.** Started again from a saved training state, these four loaded the weights and the optimizer but counted from step 0, so they trained all their steps once more on top of the finished ones. Now they continue at the step, epoch and image where the state was saved, as LoRA training and the fine-tuning of every other model already did.

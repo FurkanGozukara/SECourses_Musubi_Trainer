@@ -837,3 +837,23 @@ On Windows `common_gui.setup_environment` sets `MIMALLOC_PURGE_DELAY=0` (a value
 ### Regression check
 
 Every pause in `test_live_block_swap.py`, `test_full_finetune_pause_and_swap.py` (fork) and `test_full_finetune_run_control.py` (sd-scripts) compares the counted bytes with the moved ones; `test_a_pause_without_memory_leaves_the_training_as_it_was`, `test_a_pause_that_does_not_fit_into_ram_is_refused_and_the_training_goes_on`; `tests/test_cudnn_sdpa_environment.py::test_training_environment_gives_freed_ram_back_on_windows`.
+
+---
+
+## Guardrail 49: A sample prompt the trainer refuses is refused at Start
+
+### Rule
+
+- When a trainer raises an error for an option or a reference in a sample prompt line, the GUI checks the same thing at Start, names the line and says what to change. The check also runs with Disable prompt enhancement on.
+
+### Why this exists
+
+The trainers read the sample prompts only when the training starts, after all latents and captions are cached. A prompt file written for another model (`--g 4` with MiniMax H3) stopped the run there, after 16 minutes of caching on a busy server. Mage-Flow (edit prompts without `--ci`, other prompts with it), Kandinsky S2V (`--i` without `--ra`) and Kandinsky 6 (`--ref` outside Task r2av) had the same gap.
+
+### Required implementation pattern
+
+`_check_sample_prompt_options` in `minimax_h3_lora_gui.py`, `check_sample_prompt_references` in `image_models_gui.py`, both called at the top of the function that writes the enhanced prompt file. For a new model, search its training script for `raise ValueError` in the code that reads the sample prompts and add a check for each. An option a trainer only ignores stays allowed.
+
+### Regression check
+
+`tests/test_minimax_h3_gui.py::test_sample_prompts_with_options_h3_refuses_stop_before_the_caching`, `tests/test_image_models_gui.py::test_sample_prompt_references_are_checked_before_the_caching`.

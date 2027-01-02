@@ -1258,6 +1258,22 @@ def _absolute_prompt_paths(line: str, folder: str) -> str:
     return _PROMPT_PATH_FLAG.sub(replace, line)
 
 
+# what the trainer refuses (minimax_h3/generation_inputs.py UNSUPPORTED_PROMPT_KEYS), which it reads only after the caching
+_UNSUPPORTED_PROMPT_FLAG = re.compile(r"(?<!\S)--(n|l|g|cn)(?=\s|$)", re.IGNORECASE)
+
+
+def _check_sample_prompt_options(prompt_path: str) -> None:
+    with open(prompt_path, "r", encoding="utf-8-sig") as handle:
+        for number, line in enumerate(handle, 1):
+            found = [] if line.lstrip().startswith("#") else _UNSUPPORTED_PROMPT_FLAG.findall(line)
+            if found:
+                flags = ", ".join(dict.fromkeys(f"--{flag.lower()}" for flag in found))
+                raise ValueError(
+                    f"Line {number} of the sample prompts file uses {flags}. MiniMax H3 samples have no guidance, no negative prompt "
+                    f"and no control video: delete --g, --l, --n and --cn from {prompt_path}"
+                )
+
+
 def _enhance_sample_prompts(param_dict: dict, parameters):
     """Append default --w/--h/--f/--s/--d flags to .txt prompt lines.
 
@@ -1267,9 +1283,10 @@ def _enhance_sample_prompts(param_dict: dict, parameters):
     line's number (the sample file names, the Best Checkpoint Finder) stays its number in the prompt file.
     """
     prompt_path = str(param_dict.get("sample_prompts") or "").strip()
-    if not prompt_path or bool(param_dict.get("disable_prompt_enhancement")):
-        return param_dict, parameters
     if not os.path.isfile(prompt_path) or not prompt_path.lower().endswith(".txt"):
+        return param_dict, parameters
+    _check_sample_prompt_options(prompt_path)
+    if bool(param_dict.get("disable_prompt_enhancement")):
         return param_dict, parameters
 
     width = _to_int(param_dict.get("width"), 512)

@@ -2608,9 +2608,39 @@ def generate_dataset_toml(spec_key: str, *values):
         return gr.update(), gr.update(), message
 
 
+def check_sample_prompt_references(spec: ImageArchSpec, param_dict: dict, prompt_path: str) -> None:
+    """Refuse the prompt lines the trainers refuse for their references, which they read only after the caching."""
+    if spec.key not in ("mage_flow", "kandinsky6") or not prompt_path.lower().endswith(".txt"):
+        return
+    with open(prompt_path, "r", encoding="utf-8-sig") as handle:
+        for number, line in enumerate(handle, 1):
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            images, first, speech, refs = (len(re.findall(rf"(?<!\S)--{flag}\s+\S", line, re.IGNORECASE)) for flag in ("ci", "i", "ra", "ref"))
+            problem = ""
+            if spec.key == "mage_flow" and param_dict.get("is_edit"):
+                if not 1 <= images <= 3:
+                    problem = f"has {images} reference images. Mage-Flow-Edit samples need one to three: add --ci <image path> for each"
+            elif spec.key == "mage_flow":
+                if images:
+                    problem = "has a reference image (--ci), which only Mage-Flow-Edit samples can use: delete it"
+            elif is_kandinsky_s2v(param_dict):
+                if bool(first) != bool(speech):
+                    problem = "needs both an image (--i) and a speech file (--ra), or neither to use those of the first training clip"
+            elif refs and str(param_dict.get("task") or "t2av") != "r2av":
+                problem = "has a reference (--ref), which only Task r2av can use: delete it"
+            elif refs and first:
+                problem = "has both --ref and --i, and a Kandinsky 6 sample can use only one of them: delete the other"
+            if problem:
+                raise ValueError(f"Line {number} of the sample prompts file {problem} ({prompt_path})")
+
+
 def enhance_sample_prompts(spec: ImageArchSpec, param_dict: dict, parameters: list) -> tuple[dict, list]:
     prompt_path = str(param_dict.get("sample_prompts") or "").strip()
-    if not prompt_path or bool(param_dict.get("disable_prompt_enhancement")) or not os.path.isfile(prompt_path):
+    if not os.path.isfile(prompt_path):
+        return param_dict, parameters
+    check_sample_prompt_references(spec, param_dict, prompt_path)
+    if bool(param_dict.get("disable_prompt_enhancement")):
         return param_dict, parameters
     values = {
         "w": int(param_dict.get("sample_width") or 1024),
